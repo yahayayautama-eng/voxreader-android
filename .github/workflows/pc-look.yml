@@ -1,0 +1,59 @@
+name: PC look build
+
+on:
+  push:
+    branches: [pc-look]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-look
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Unit tests
+        run: bash ./gradlew --no-configuration-cache :app:testGoogleDebugUnitTest --continue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/tests
+            app/build/test-results
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: app/build/outputs/roborazzi
+          if-no-files-found: ignore
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Fetch the natural voices
+        run: bash scripts/fetch-kokoro.sh
+      - name: Build the test app
+        run: bash ./gradlew --no-configuration-cache :app:assembleGoogleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-app
+          path: app/build/outputs/apk/google/debug/*.apk
