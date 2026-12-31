@@ -29,6 +29,7 @@ internal class SpeechTurns {
 
     companion object {
         private const val PLACES = 2
-        const val SETTLE_MS = 300L
+        /** About the time between two unhurried presses of Next. */
+        const val SETTLE_MS = 600L
     }
 }

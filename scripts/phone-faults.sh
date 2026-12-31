@@ -37,10 +37,17 @@ done
 
 echo "--- Next, five times quickly"
 tap "Next sentence"
-for i in 1 2 3 4; do adb shell input tap $AT; done
+adb shell "input tap $AT; input tap $AT; input tap $AT; input tap $AT"
 from=$(now)
 until [ "$(player)" = PLAYING ]; do [ $(($(now) - from)) -gt 240000 ] && { fail "nothing is heard after Next"; break; }; done
 echo "heard again after: $(($(now) - from)) ms"
+
+echo "--- another book started while this one is read"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 2
+add_text "This is the second book and it begins with a sentence of its own. It has a few more after that. The road went over the hill and down to the sea. There was a boat waiting. Nobody had seen the captain since the storm. The crew sat on the stones and talked about the price of rope. A gull stole somebody's bread. Then the wind turned and they all stood up at once."
+time_to_sound "Start listening" "second book"
+shot 2b-second-book
 
 echo "--- deleted while it is read"
 adb shell input keyevent KEYCODE_BACK; sleep 2
