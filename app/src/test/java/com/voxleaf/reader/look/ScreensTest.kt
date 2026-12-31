@@ -99,7 +99,7 @@ class ScreensTest {
     @Test fun bookmarks() = both("bookmarks", Screen.Bookmarks) {
         val shelf = BookmarkShelf(
             "pride", "Pride and Prejudice",
-            listOf(Bookmark("b", "pride", 7, 0, "Part 8", "“I cannot bear to hear that mentioned.”", timestamp = 0L))
+            listOf(Bookmark("b", "pride", 7, "Part 8", "“I cannot bear to hear that mentioned.”", timestamp = 0L))
         )
         BookmarksScreenContent(
             BookmarksUiState(allBookmarkShelves = listOf(shelf), bookmarkShelves = listOf(shelf)),
