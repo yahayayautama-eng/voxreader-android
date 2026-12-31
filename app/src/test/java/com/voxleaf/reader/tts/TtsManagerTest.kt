@@ -277,6 +277,7 @@ class TtsManagerTest {
 
     @Test
     fun `the sleep timer falls silent and keeps the place`() = runTest(dispatcher) {
+        playableAudio()
         val manager = manager()
         manager.speakChapters(listOf(chapter(0, "One one. Two two. Three three.")), 0, 1)
         runCurrent()

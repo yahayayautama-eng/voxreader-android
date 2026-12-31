@@ -156,12 +156,12 @@ jobs:
       matrix:
         # The first test app had the faults, so it shows the check can find them, and gives the
         # "before" times.
-        check: [walk, faults, faults-before]
+        check: [walk, faults, faults-before, wide]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ matrix.check == 'walk' && 'test-app' || matrix.check == 'faults' && 'emulator-app-now' || 'emulator-app-before' }}
+          name: ${{ matrix.check == 'walk' && 'test-app' || matrix.check == 'faults-before' && 'emulator-app-before' || 'emulator-app-now' }}
           path: apk
       - name: Run the test app on an emulated phone
         run: |
@@ -178,6 +178,7 @@ jobs:
           case ${{ matrix.check }} in
             walk) bash scripts/phone-check.sh apk/*.apk ;;
             faults) bash scripts/phone-faults.sh apk/*.apk ;;
+            wide) bash scripts/phone-wide.sh apk/*.apk ;;
             faults-before)
               bash scripts/phone-faults.sh apk/*.apk || echo "The first test app has these faults, as expected." ;;
           esac
