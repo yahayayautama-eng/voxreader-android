@@ -37,8 +37,12 @@ tap "Settings"; shot 5-settings
 tap "Library"
 tap "Paste text"; shot 6-paste
 tap "Text to read"
-adb shell input text "'This%sis%sthe%sfirst%ssentence%sof%sthe%stest.%sHere%sis%sa%ssecond%sone,%sa%slittle%slonger%sthan%sthe%sfirst.%sThe%sthird%sone%sends%sit.%sA%sfourth%sis%shere%stoo.'"
-sleep 30
+# Word by word, as a person types: one long burst from adb outruns the slow emulator.
+SAY="This is the first sentence of the test. Here is a second one. The third one ends it."
+for word in $SAY; do adb shell input text "'$word%s'"; done
+sleep 5; shot 6-pasted
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+if adb shell cat /sdcard/ui.xml | grep -q "$SAY"; then echo "all the text arrived"; else echo "TEXT LOST"; touch phone/missing; fi
 tap "Add to library"; sleep 8; shot 7-book
 tap "Start listening"
 # An emulator translates the voice engine's phone code, so the first sentence takes far longer here
@@ -50,7 +54,7 @@ until adb shell dumpsys media_session | grep -q "state=PLAYING(3)"; do
 done
 echo "voice started after $((SECONDS - FROM)) s"
 shot 8-reading
-for i in 1 2 3 4 5 6; do
+for i in $(seq 1 14); do
   for f in $(adb shell run-as "$APP" find . -name "'audio-*.wav'" | tr -d '\r'); do
     adb exec-out run-as "$APP" cat "$f" > "phone/$(basename "$f")"
   done
