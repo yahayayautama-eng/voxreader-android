@@ -17,6 +17,7 @@ PY
 )
   if [ -z "$at" ]; then echo "NOT FOUND: $1"; touch phone/missing; return 1; fi
   echo "tap $1 at $at"
+  AT=$at
   adb shell input tap $at
   sleep 3
 }

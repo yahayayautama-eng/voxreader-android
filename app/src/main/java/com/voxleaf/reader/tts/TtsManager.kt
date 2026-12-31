@@ -380,6 +380,7 @@ class TtsManager @Inject constructor(
     /** Called when a book is deleted: its voice, queued audio, player strip and notification end here. */
     fun stopBook(bookId: String) {
         if (_state.value.nowPlaying?.bookId == bookId) stop()
+        scope.launch { runCatching { offlineEngine.get().forgetSpeech() } }
     }
 
     /** Unpacks the voice files, or with [load] also loads the voice, so that Play has less to wait for. */

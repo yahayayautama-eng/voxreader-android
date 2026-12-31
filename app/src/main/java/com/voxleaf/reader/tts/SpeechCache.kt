@@ -45,6 +45,11 @@ internal class SpeechCache(private val directory: File, private val maxBytes: Lo
         }
     }
 
+    @Synchronized
+    fun clear() {
+        directory.deleteRecursively()
+    }
+
     private fun file(key: String): File {
         val name = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
         return File(directory, "$name.wav")

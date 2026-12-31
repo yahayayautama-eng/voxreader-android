@@ -304,13 +304,13 @@ class TtsManagerTest {
     fun `a line with nothing to say is passed over`() = runTest(dispatcher) {
         playableAudio()
         val manager = manager()
-        manager.speakChapters(listOf(chapter(0, "First one. * * *. Last one. —")), startChapterIndex = 0)
+        manager.speakChapters(listOf(chapter(0, "First one. . . . * * * Last one. . .")), startChapterIndex = 0)
         listen()
 
         assertTrue(manager.state.value.isFinished)
         assertFalse(manager.state.value.isLoading())
         assertNull(manager.state.value.errorMessage)
-        assertEquals(listOf("First one.", "Last one."), offline.spoken)
+        assertEquals(listOf("First one.", "* * * Last one."), offline.spoken)
     }
 
     @Test

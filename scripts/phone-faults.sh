@@ -23,7 +23,7 @@ adb install -g "$APK" || exit 1
 adb logcat -c
 adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" | grep TotalTime
 sleep 15
-add_text "It was the coldest morning that anyone in the village could remember and the river had frozen from one bank to the other in a single night, so the old ferryman walked across it with his lantern before the sun was up. He did not look back. Nobody saw him go."
+add_text "It was the coldest morning that anyone in the village could remember and the river had frozen from one bank to the other in a single night, so the old ferryman walked across it with his lantern before the sun was up. He did not look back. Nobody saw him go. The lantern was still burning on the far side at noon. By then there were footprints everywhere and no one could say which were his. The children ran out to look. Their mothers called them in again. In the evening the ice began to sing. It was a low sound like a great door closing. Everyone in the village stood still to hear it. Nobody spoke for a long time after that."
 shot 1-book
 
 echo "--- slow start"
@@ -35,8 +35,12 @@ for i in 1 2; do
   time_to_sound "Start listening" "later start $i"
 done
 
-echo "--- Next while it is read"
-adb logcat -c; tap "Next sentence" >/dev/null; sleep 2; echo "2 s after Next: $(player)"
+echo "--- Next, five times quickly"
+tap "Next sentence"
+for i in 1 2 3 4; do adb shell input tap $AT; done
+from=$(now)
+until [ "$(player)" = PLAYING ]; do [ $(($(now) - from)) -gt 240000 ] && { fail "nothing is heard after Next"; break; }; done
+echo "heard again after: $(($(now) - from)) ms"
 
 echo "--- deleted while it is read"
 adb shell input keyevent KEYCODE_BACK; sleep 2
@@ -52,7 +56,8 @@ adb shell dumpsys notification --noredact | grep -c "pkg=$APP" | sed 's/^/notifi
 echo "--- end of a book"
 adb shell am force-stop "$APP"; sleep 1
 adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" >/dev/null; sleep 12
-add_text "This one is short. * * *"
+# Dotted lines, as in the contents page of a PDF, have nothing in them to say.
+add_text "This one is short. . . . . The end is here. . . ."
 tap "Start listening"
 # Waits until the player is neither speaking nor getting ready, or gives up after two minutes.
 settle() {

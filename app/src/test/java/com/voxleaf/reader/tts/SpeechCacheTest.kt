@@ -27,5 +27,8 @@ class SpeechCacheTest {
         cache.save("c", speech)
         assertFalse(cache.copyTo("a", copy))
         assertTrue(cache.copyTo("b", copy) && cache.copyTo("c", copy))
+
+        cache.clear()
+        assertFalse(cache.copyTo("c", copy))
     }
 }

@@ -119,6 +119,8 @@ class SherpaTtsEngine @Inject constructor(
         Unit
     }
 
+    override suspend fun forgetSpeech() = withContext(Dispatchers.IO) { cache.clear() }
+
     @Synchronized
     private fun unpack() {
         // Audio from a run that was killed is never played, only takes space.
