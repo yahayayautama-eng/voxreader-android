@@ -92,13 +92,14 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME=$HOME/.android/avd && mkdir -p "$ANDROID_AVD_HOME"
           SDK=$ANDROID_HOME; BIN=$SDK/cmdline-tools/latest/bin
           IMG="system-images;android-34;google_apis;x86_64"
           yes | $BIN/sdkmanager "$IMG" emulator platform-tools > /dev/null
           echo no | $BIN/avdmanager create avd -n phone -k "$IMG" -d pixel_6 --force
           export PATH=$SDK/platform-tools:$PATH
           $SDK/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
           bash scripts/phone-check.sh apk/*.apk
       - name: Pictures as text
         if: always()
