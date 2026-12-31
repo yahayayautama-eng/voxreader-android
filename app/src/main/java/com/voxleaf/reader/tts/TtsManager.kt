@@ -146,6 +146,8 @@ class TtsManager @Inject constructor(
     private var playerPrepared = false
     private var currentAudioFile: java.io.File? = null
     private var playbackGeneration = 0
+    /** How sentences of this chapter were cut when they were spoken, so that going back finds that speech again. */
+    private val cuts = mutableMapOf<Int, List<String>>()
     /** Finished audio by piece. A null file is a piece with nothing to hear, which is passed over. */
     private val bufferedAudio = mutableMapOf<Int, java.io.File?>()
     private var bufferingJob: Job? = null
@@ -252,7 +254,20 @@ class TtsManager @Inject constructor(
     /** Moves to a sentence of this chapter. A paused book moves too, and stays paused. */
     fun seekToSentence(sentenceIndex: Int) {
         if (currentSentences.isEmpty()) return
+        if (jumpInsideBuffer(sentenceIndex)) return
         startSentenceSession(currentSentences, sentenceIndex, _state.value.nowPlaying, _state.value.isPaused)
+    }
+
+    /** A sentence a little further on is usually made already: drop what comes before it and go on. */
+    private fun jumpInsideBuffer(sentenceIndex: Int): Boolean {
+        val target = pieces.indexOfFirst { it.first == sentenceIndex }
+        if (target <= nextPieceToPlay || bufferedAudio[target] == null || !_state.value.isSpeaking) return false
+        stopPlayer()
+        for (index in nextPieceToPlay until target) bufferedAudio.remove(index)?.delete()
+        nextPieceToPlay = target
+        // Callbacks of the player just released must not touch this one.
+        startPlayback(playbackGeneration, target, bufferedAudio.remove(target)!!)
+        return true
     }
 
     private fun startSentenceSession(
@@ -270,9 +285,11 @@ class TtsManager @Inject constructor(
         val continues = _state.value.isSpeaking
         stopPlayer()
         clearBufferedAudio()
+        if (sentences != currentSentences) cuts.clear()
         currentSentences = sentences
         val start = startIndex.coerceIn(0, sentences.lastIndex.coerceAtLeast(0))
-        pieces = TtsTextParser.pieces(sentences.drop(start)).map { (index, text) -> index + start to text }
+        pieces = TtsTextParser.pieces(sentences.drop(start), cuts.mapKeys { it.key - start })
+            .map { (index, text) -> index + start to text }
         val generation = ++playbackGeneration
         nextPieceToBuffer = 0
         nextPieceToPlay = 0
@@ -337,6 +354,7 @@ class TtsManager @Inject constructor(
         // The text goes too: a play button on a headset or an old notification must not bring it back.
         currentSentences = emptyList()
         pieces = emptyList()
+        cuts.clear()
         chapterQueue = emptyList()
         chapterQueueIndex = -1
         sleepTimerJob?.cancel()
@@ -662,6 +680,9 @@ class TtsManager @Inject constructor(
                     failuresInARow = if (audioFile == null) failuresInARow + 1 else 0
                 }
                 bufferedAudio[index] = audioFile
+                pieces[index].first.let { sentence ->
+                    if (audioFile != null) cuts[sentence] = pieces.filter { it.first == sentence }.map { it.second }
+                }
                 nextPieceToBuffer += 1
                 val giveUp = failuresInARow >= MAX_FAILURES_IN_A_ROW
                 if (giveUp) {

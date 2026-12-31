@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The three faults found on a real phone: a slow start, a deleted book that is still read, and a
 # player that loads for ever at the end of a book. Prints times; fails if a fault is there.
-# An emulator translates the voice engine's phone code, so its times only compare one build with another.
+# Its times are an emulator's on a server, not a phone's: they compare one build with another.
 set -uo pipefail
 APK=$1
 APP=com.tendercrafthq.voxreader.debug
@@ -35,6 +35,9 @@ for i in 1 2; do
   time_to_sound "Start listening" "later start $i"
 done
 
+echo "--- Next while it is read"
+adb logcat -c; tap "Next sentence" >/dev/null; sleep 2; echo "2 s after Next: $(player)"
+
 echo "--- deleted while it is read"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 tap "Delete"; tap "Remove"; sleep 2
@@ -51,13 +54,19 @@ adb shell am force-stop "$APP"; sleep 1
 adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" >/dev/null; sleep 12
 add_text "This one is short. * * *"
 tap "Start listening"
-from=$(now)
-until [ "$(player)" = PLAYING ]; do [ $(($(now) - from)) -gt 240000 ] && break; done
-sleep 25; S=$(player); echo "after the last words: $S"
+# Waits until the player is neither speaking nor getting ready, or gives up after two minutes.
+settle() {
+  local from=$(now) s
+  while s=$(player); [ "$s" = PLAYING ] || [ "$s" = BUFFERING ]; do
+    [ $(($(now) - from)) -gt 120000 ] && break
+  done
+  echo "$s"
+}
+S=$(settle); echo "after the last words: $S"
 [ "$S" = BUFFERING ] && fail "loading for ever after the last words"
 shot 4-end
 for i in 1 2 3; do tap "Next sentence" || true; done
-sleep 25; S=$(player); echo "after Next at the end: $S"
+S=$(settle); echo "after Next at the end: $S"
 [ "$S" = BUFFERING ] && fail "Next at the end of the book loads for ever"
 shot 5-next-at-end
 

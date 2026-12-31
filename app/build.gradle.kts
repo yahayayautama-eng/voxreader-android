@@ -29,7 +29,8 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     ndk {
-      abiFilters += "arm64-v8a"
+      // x86_64 only for the emulated phone in CI, which would have to translate ARM code.
+      abiFilters += (project.findProperty("testAbi") as String?) ?: "arm64-v8a"
     }
   }
 

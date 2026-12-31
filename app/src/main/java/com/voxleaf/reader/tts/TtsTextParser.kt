@@ -72,11 +72,15 @@ object TtsTextParser {
      *
      * No piece is heard before all of it has been made, so the first one is short and each later one
      * may be longer: while one plays, the next, somewhat longer one gets made. Cuts fall at a comma or
-     * the like where there is one.
+     * the like where there is one. A sentence in [knownCuts] is cut as it was before.
      */
-    fun pieces(sentences: List<String>): List<Pair<Int, String>> {
+    fun pieces(sentences: List<String>, knownCuts: Map<Int, List<String>> = emptyMap()): List<Pair<Int, String>> {
         val result = mutableListOf<Pair<Int, String>>()
         sentences.forEachIndexed { index, sentence ->
+            knownCuts[index]?.let { cut ->
+                cut.mapTo(result) { index to it }
+                return@forEachIndexed
+            }
             var rest = sentence
             while (true) {
                 val limit = PIECE_LIMITS.getOrElse(result.size) { PIECE_LIMITS.last() }

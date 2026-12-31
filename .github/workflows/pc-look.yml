@@ -109,8 +109,42 @@ jobs:
           sha256sum Vox-Reader-test-new.apk
           gh release upload vox-reader-test Vox-Reader-test-new.apk -R "$GITHUB_REPOSITORY" --clobber
 
+  # The same app for the emulated phone's own processor, now and as it was when the faults were found.
+  apk-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        version: [now, before]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.version == 'before' && '1d2978de8ac9a27ee1d36c17aa2d67857dcdb549' || github.sha }}
+      - id: saved
+        if: matrix.version == 'before'
+        uses: actions/cache@v4
+        with:
+          path: built
+          key: emulator-app-before-faults
+      - if: steps.saved.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - if: steps.saved.outputs.cache-hit != 'true'
+        run: |
+          bash scripts/fetch-kokoro.sh en
+          sed -i 's/abiFilters += "arm64-v8a"/abiFilters += "x86_64"/' app/build.gradle.kts
+          bash ./gradlew --no-configuration-cache -PtestAbi=x86_64 :app:assembleGoogleDebug
+          mkdir -p built && cp app/build/outputs/apk/google/debug/*.apk built/app.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-app-${{ matrix.version }}
+          path: built/app.apk
+
   phone:
-    needs: apk
+    needs: [apk, apk-emulator]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -127,7 +161,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: test-app
+          name: ${{ matrix.check == 'walk' && 'test-app' || matrix.check == 'faults' && 'emulator-app-now' || 'emulator-app-before' }}
           path: apk
       - name: Run the test app on an emulated phone
         run: |
@@ -145,8 +179,7 @@ jobs:
             walk) bash scripts/phone-check.sh apk/*.apk ;;
             faults) bash scripts/phone-faults.sh apk/*.apk ;;
             faults-before)
-              gh release download vox-reader-test -R "$GITHUB_REPOSITORY" -p Vox-Reader-test.apk -D old
-              bash scripts/phone-faults.sh old/Vox-Reader-test.apk || echo "The first test app has these faults, as expected." ;;
+              bash scripts/phone-faults.sh apk/*.apk || echo "The first test app has these faults, as expected." ;;
           esac
       - name: Pictures as text
         if: always()

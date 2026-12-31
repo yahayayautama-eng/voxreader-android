@@ -22,12 +22,18 @@ PY
 }
 
 # Types word by word, as a person does: one long burst from adb outruns the slow emulator.
-say() { for word in $1; do adb shell input text "'$word%s'"; done; sleep 3; }
+say() {
+  local word
+  set -f # a word may be an asterisk
+  for word in $1; do adb shell input text "'$word%s'"; done
+  set +f; sleep 3
+}
 
 # What the system's media controls show for the app: PLAYING, BUFFERING, PAUSED, STOPPED or NONE.
 player() {
   local s
-  s=$(adb shell dumpsys media_session | tr -d '\r' | awk -v app="$APP" '
+  adb shell dumpsys media_session > phone/session.txt 2>/dev/null
+  s=$(tr -d '\r' < phone/session.txt | awk -v app="$APP" '
     /VoxLeafPlayback/ { mine = 1 }
     mine && /state=PlaybackState/ { match($0, /state=[A-Z]+\(/); print substr($0, RSTART + 6, RLENGTH - 7); exit }')
   echo "${s:-NONE}"

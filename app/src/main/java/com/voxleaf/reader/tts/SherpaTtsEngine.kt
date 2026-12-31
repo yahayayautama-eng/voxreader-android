@@ -12,8 +12,8 @@ import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -47,7 +47,8 @@ class SherpaTtsEngine @Inject constructor(
     private val legacyKokoroDir = File(runtimeDir, KOKORO_DIR)
     private val liveOutputDir = File(context.filesDir, "sherpa-playback")
 
-    private val synthesis = Mutex()
+    private val synthesis = Semaphore(2)
+    private val cache = SpeechCache(File(context.cacheDir, "speech"))
     private val loaded = arrayOfNulls<OfflineTts>(VoiceModel.entries.size)
     private val failed = BooleanArray(VoiceModel.entries.size)
 
@@ -94,14 +95,18 @@ class SherpaTtsEngine @Inject constructor(
     }
 
     override suspend fun synthesize(text: String, voiceId: String, speed: Float): File? =
-        // One at a time. The model can't be interrupted, so skipping quickly used to leave several
-        // sentences being made side by side, each slowing the only one still wanted. A request that
-        // was dropped while it waited never starts.
-        synthesis.withLock {
-            withContext(Dispatchers.IO) {
-                generate(text, voiceId, speed, liveOutputDir)?.also { file ->
-                    if (!isActive) file.delete()
-                }
+        withContext(Dispatchers.IO) {
+            val route = route(text, voiceId)
+            val key = "$MODEL_VERSION|$route|$speed|$text"
+            val copy = File(liveOutputDir, "audio-${System.nanoTime()}.wav")
+            if (cache.copyTo(key, copy)) return@withContext copy
+            // The model can't be interrupted, so a sentence that was skipped is finished anyway. Two at
+            // a time lets the one now wanted start beside it; without a limit, skipping quickly left a
+            // whole row of them, each slowing the only one still wanted.
+            synthesis.withPermit {
+                val file = generate(text, voiceId, speed, liveOutputDir) ?: return@withPermit null
+                cache.save(key, file)
+                if (isActive) file else null.also { file.delete() }
             }
         }
 

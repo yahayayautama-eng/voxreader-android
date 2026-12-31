@@ -396,6 +396,27 @@ class TtsManagerTest {
         assertEquals(1, manager.state.value.currentSentenceIndex)
     }
 
+    /** Next used to throw away the sentences already made and make the wanted one again. */
+    @Test
+    fun `next and back use the speech that is already made`() = runTest(dispatcher) {
+        playableAudio()
+        val manager = manager()
+        val long = "A long sentence that goes on for quite a while, with a comma or two, and then some more words after it."
+        manager.speakChapters(listOf(chapter(0, "One here. Two here. $long Four here. Five here.")), startChapterIndex = 0)
+        listen(150)
+        val made = offline.spoken.toList()
+
+        manager.skip(+2)
+        assertEquals(2, manager.state.value.currentSentenceIndex)
+        listen(50)
+        assertTrue(manager.state.value.isSpeaking)
+        assertEquals("nothing is made twice", made, offline.spoken)
+
+        manager.skip(-1)
+        listen(300)
+        assertTrue("going back asks for the same pieces, which the cache has", made.containsAll(offline.spoken.drop(made.size)))
+    }
+
     /** A deleted book went on being read, and the notification's play button could bring it back. */
     @Test
     fun `deleting the playing book ends it for good`() = runTest(dispatcher) {
