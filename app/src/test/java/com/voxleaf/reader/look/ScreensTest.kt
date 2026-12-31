@@ -1,5 +1,6 @@
 package com.voxleaf.reader.look
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import org.robolectric.annotation.GraphicsMode
  * Draws every main screen, light and dark, on a 360dp phone. Run with -Proborazzi.test.record=true to
  * write the pictures to build/outputs/roborazzi; without it the test only proves each screen composes.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w360dp-h740dp-xhdpi")
