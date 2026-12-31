@@ -1,11 +1,11 @@
 package com.voxleaf.reader.look
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -101,7 +101,7 @@ class ScreensTest {
     @Test fun bookmarks() = both("bookmarks", Screen.Bookmarks) {
         val shelf = BookmarkShelf(
             "pride", "Pride and Prejudice",
-            listOf(Bookmark("b", "pride", 7, "Part 8", "“I cannot bear to hear that mentioned.”", timestamp = 0L))
+            listOf(Bookmark("b", "pride", 7, "Part 8", "“I cannot bear to hear that mentioned.”", timestamp = 1_798_600_000_000L))
         )
         BookmarksScreenContent(
             BookmarksUiState(allBookmarkShelves = listOf(shelf), bookmarkShelves = listOf(shelf)),
@@ -119,9 +119,7 @@ class ScreensTest {
     }
 
     @Test fun pro() = both("pro") {
-        Box(Modifier.background(MaterialTheme.colorScheme.background)) {
-            ProScreenContent(isPro = false, price = null, freeVoices = 3, allVoices = 11, onBuy = {}, onRestore = {})
-        }
+        ProScreenContent(isPro = false, price = null, freeVoices = 3, allVoices = 11, onBuy = {}, onRestore = {})
     }
 
     /** Large text is where a tight phone layout breaks first. */
@@ -133,7 +131,9 @@ class ScreensTest {
         listOf(false, true).forEach { dark ->
             captureRoboImage("build/outputs/roborazzi/$name-${if (dark) "dark" else "light"}.png") {
                 MyApplicationTheme(darkTheme = dark) {
-                    if (tab == null) screen() else InShell(tab, playing, screen)
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        if (tab == null) screen() else InShell(tab, playing, screen)
+                    }
                 }
             }
         }
@@ -141,7 +141,7 @@ class ScreensTest {
 
     @Composable
     private fun InShell(tab: Screen, playing: Boolean, screen: @Composable () -> Unit) {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(Modifier.fillMaxSize()) {
             BrandBarContent(minutesLeft = 42)
             Box(Modifier.weight(1f)) { screen() }
             if (playing) {

@@ -334,7 +334,7 @@
     <string name="bd_field_description">Description</string>
     <string name="ui_save">Save</string>
     <string name="lib_empty_title">Build your shelf</string>
-    <string name="lib_empty_message">Import a PDF, EPUB, DOCX, or a scanned page. Vox Reader reads it aloud on-device — nothing leaves your phone.</string>
+    <string name="lib_empty_message">Import a PDF, EPUB, DOCX, or a scanned page. Vox Reader reads it aloud on your phone, and nothing leaves it.</string>
     <string name="lib_import_document">Import a document</string>
     <string name="lib_now_listening">Now listening</string>
     <string name="lib_search_no_match">Nothing matches “%1$s”. Try a different word, or clear the search.</string>

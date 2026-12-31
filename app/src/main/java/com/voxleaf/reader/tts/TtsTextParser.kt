@@ -1,16 +1,27 @@
 package com.voxleaf.reader.tts
 
+import com.voxleaf.reader.BuildConfig
+
 object TtsTextParser {
-    fun sentences(text: String): List<String> {
+    /**
+     * [splitDialogue] also ends a sentence at a blank line and after a closing quote (`he said.” She`),
+     * so a page of dialogue is not read and highlighted as one block. Bookmarks and highlights are
+     * stored by sentence number, so the Huawei build, which has readers' marks already, stays without it.
+     */
+    fun sentences(text: String, splitDialogue: Boolean = BuildConfig.WINDOWS_VOICES): List<String> {
         if (text.isBlank()) return emptyList()
-        return text
+        val blocks = if (splitDialogue) text.split(PARAGRAPH_GAP).flatMap { it.split(AFTER_QUOTE) } else listOf(text)
+        return blocks.flatMap(::sentencesIn)
+    }
+
+    private fun sentencesIn(text: String): List<String> =
+        text
             .replace(Regex("[\\u0000-\\u001F&&[^\\n\\r\\t]]"), " ")
             // Chinese and Japanese end sentences with full-width marks and no following space, so
             // those split right after the mark (and any closing quote) instead of on whitespace.
             .split(Regex("(?<=[.!?])\\s+|(?<=[。！？][」』”]?)(?![」』”])"))
             .flatMap(::splitLongSentence)
             .filter(String::isNotBlank)
-    }
 
     /**
      * What goes between [previous] and the next sentence when they are shown as running text:
@@ -50,6 +61,7 @@ object TtsTextParser {
     }
 
     private val PARAGRAPH_GAP = Regex("\\n[ \\t\\r]*\\n")
+    private val AFTER_QUOTE = Regex("(?<=[.!?][”’\"])\\s+(?=[“‘\"]?\\p{Lu})")
     private const val MAX_WRAPPED_LINE = 120
 
     private fun splitLongSentence(sentence: String): List<String> {

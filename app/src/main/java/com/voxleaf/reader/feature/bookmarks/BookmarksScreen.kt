@@ -25,20 +25,22 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.Search
+import com.voxleaf.reader.core.ui.components.VoxIcons
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -389,16 +391,17 @@ private fun BookmarksHeader(uiState: BookmarksUiState, context: Context) {
 
 @Composable
 internal fun SavedItemsTabs(selectedTab: SavedItemsTab, onTabSelect: (SavedItemsTab) -> Unit) {
-    ScrollableTabRow(
+    TabRow(
         selectedTabIndex = selectedTab.ordinal,
-        edgePadding = 16.dp,
         containerColor = MaterialTheme.colorScheme.background,
+        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
     ) {
         SavedItemsTab.entries.forEach { tab ->
             Tab(
                 selected = tab == selectedTab,
                 onClick = { onTabSelect(tab) },
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 text = {
                     Text(
                         stringResource(tab.labelRes),
@@ -423,15 +426,27 @@ private fun SavedItemsControls(
         OutlinedTextField(
             value = uiState.query,
             onValueChange = onQueryChange,
-            placeholder = { Text(stringResource(R.string.bookmarks_search_placeholder)) },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            placeholder = {
+                Text(
+                    stringResource(R.string.bookmarks_search_placeholder),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
             trailingIcon = if (uiState.query.isNotEmpty()) {
                 {
                     IconButton(onClick = { onQueryChange("") }) {
                         Icon(Icons.Outlined.Close, stringResource(R.string.bookmarks_clear_search))
                     }
                 }
-            } else null,
+            } else {
+                { Icon(VoxIcons.Search, contentDescription = null, modifier = Modifier.size(22.dp)) }
+            },
+            textStyle = MaterialTheme.typography.bodyMedium,
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            ),
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -440,11 +455,12 @@ private fun SavedItemsControls(
             val sortDescription = stringResource(R.string.bookmarks_sort_description, sortLabel)
             TextButton(
                 onClick = { sortExpanded = true },
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                contentPadding = PaddingValues(0.dp),
                 modifier = Modifier.semantics { contentDescription = sortDescription }
             ) {
-                Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.bookmarks_sort_current, sortLabel), maxLines = 2)
+                Icon(VoxIcons.Down, contentDescription = null, modifier = Modifier.size(20.dp))
             }
             DropdownMenu(sortExpanded, onDismissRequest = { sortExpanded = false }) {
                 SavedItemsSort.entries.forEach { sort ->

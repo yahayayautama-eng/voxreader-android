@@ -34,6 +34,14 @@ class TtsTextParserTest {
     }
 
     @Test
+    fun `dialogue splits after the closing quote and at every paragraph`() {
+        val text = "“I cannot bear it.” She wept.\n\n“Go!” he said\n\n“Why?”\n\n“Because.”"
+        val sentences = TtsTextParser.sentences(text, splitDialogue = true)
+        assertEquals(listOf("“I cannot bear it.”", "She wept.", "“Go!” he said", "“Why?”", "“Because.”"), sentences)
+        assertEquals(listOf(" ", "\n\n", "\n\n", "\n\n", " "), TtsTextParser.separators(text, sentences))
+    }
+
+    @Test
     fun `lone line breaks count only in text that is not wrapped to a width`() {
         val wrapped = "One.\nTwo."
         assertEquals(" ", TtsTextParser.separators(wrapped, TtsTextParser.sentences(wrapped)).first())
