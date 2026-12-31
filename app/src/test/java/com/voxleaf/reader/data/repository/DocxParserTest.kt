@@ -103,4 +103,46 @@ class DocxParserTest {
             DocxParser.parse(file)
         }
     }
+
+    private fun paragraphs(body: String, styles: String = "") = DocxParser.parse(
+        createZipFile(
+            mapOf("word/document.xml" to "<w:document><w:body>$body</w:body></w:document>") +
+                if (styles.isEmpty()) emptyMap() else mapOf("word/styles.xml" to "<w:styles>$styles</w:styles>")
+        )
+    ).paragraphs
+
+    @Test
+    fun `line breaks and tabs keep words apart`() {
+        assertEquals(
+            listOf("First line second line third"),
+            paragraphs("<w:p><w:r><w:t>First line</w:t><w:br/><w:t>second line</w:t><w:tab/><w:t>third</w:t></w:r></w:p>").map { it.text }
+        )
+    }
+
+    @Test
+    fun `a text box is read once and does not swallow its paragraph`() {
+        val box = "<w:txbxContent><w:p><w:r><w:t>In the box.</w:t></w:r></w:p></w:txbxContent>"
+        assertEquals(
+            listOf("In the box.", "Around it."),
+            paragraphs(
+                "<w:p><w:r><w:t>Around </w:t><mc:AlternateContent><mc:Choice>$box</mc:Choice><mc:Fallback>$box</mc:Fallback></mc:AlternateContent><w:t>it.</w:t></w:r></w:p>"
+            ).map { it.text }
+        )
+    }
+
+    @Test
+    fun `headings are found in a Word file made in another language`() {
+        val found = paragraphs(
+            "<w:p><w:pPr><w:pStyle w:val=\"Titre1\"/></w:pPr><w:r><w:t>Chapitre un</w:t></w:r></w:p><w:p><w:r><w:t>Il pleut.</w:t></w:r></w:p>",
+            styles = "<w:style w:type=\"paragraph\" w:styleId=\"Titre1\"><w:name w:val=\"heading 1\"/></w:style>"
+        )
+        assertEquals(listOf(true, false), found.map { it.isHeading })
+    }
+
+    @Test
+    fun `a half downloaded file says it is damaged`() {
+        val whole = createZipFile(mapOf("word/document.xml" to "<w:document/>")).readBytes()
+        val half = File.createTempFile("half", ".docx").apply { writeBytes(whole.copyOf(whole.size / 2)) }
+        assertThrows(DocxParser.ParseException::class.java) { DocxParser.parse(half) }
+    }
 }

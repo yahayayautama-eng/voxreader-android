@@ -276,6 +276,20 @@ class TtsManagerTest {
     }
 
     @Test
+    fun `the sleep timer falls silent and keeps the place`() = runTest(dispatcher) {
+        val manager = manager()
+        manager.speakChapters(listOf(chapter(0, "One one. Two two. Three three.")), 0, 1)
+        runCurrent()
+        manager.setSleepTimer(15)
+        advanceTimeBy(15 * 60_000L + 1)
+        assertTrue(manager.state.value.isPaused)
+        assertNull(manager.state.value.sleepTimerMinutes)
+        assertEquals(1, manager.state.value.currentSentenceIndex)
+        assertEquals("Book", manager.state.value.nowPlaying?.bookTitle)
+        manager.stop()
+    }
+
+    @Test
     fun `clearing the sleep timer removes it from state`() = runTest(dispatcher) {
         val manager = manager()
 

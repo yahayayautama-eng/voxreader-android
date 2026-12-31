@@ -414,6 +414,7 @@
     <string name="import_error_unreadable_file">無法讀取所選檔案。</string>
     <string name="import_error_empty_file">檔案是空的。</string>
     <string name="import_error_file_too_large">檔案過大。最大支援 300MB。</string>
+    <string name="import_error_too_big_for_phone">此檔案對這部手機的記憶體來說太大了。</string>
     <string name="import_error_file_no_text">檔案中沒有可讀的文字。</string>
     <string name="import_error_generic">無法匯入此文件。請確認它是有效的 TXT、EPUB、DOCX 或 PDF 檔案。</string>
     <string name="structure_error_manual_edits">此文件的結構有手動修改。請先檢視預覽再套用變更。</string>

@@ -75,6 +75,8 @@ class ImportViewModel @Inject constructor(
         lastImportUri = queue.first()
         fileImportJob = viewModelScope.launch {
             val importedIds = mutableListOf<String>()
+            // One bad file does not keep the ones after it out; the first problem is told at the end.
+            var firstFailure: Pair<Uri, ImportState.Error>? = null
             queue.forEachIndexed { index, uri ->
                 var failure: ImportState.Error? = null
                 importTextBook(uri).collect { state ->
@@ -90,19 +92,16 @@ class ImportViewModel @Inject constructor(
                         ImportState.Idle -> Unit
                     }
                 }
-                if (failure != null) {
-                    _importState.value = if (importedIds.isEmpty()) {
-                        checkNotNull(failure)
-                    } else {
-                        ImportState.Error(
-                            message = checkNotNull(failure).message,
-                            importedCount = importedIds.size,
-                            totalCount = queue.size
-                        )
-                    }
-                    lastImportUri = uri
-                    return@launch
+                failure?.let { if (firstFailure == null) firstFailure = uri to it }
+            }
+            firstFailure?.let { (uri, failure) ->
+                _importState.value = if (importedIds.isEmpty()) {
+                    failure
+                } else {
+                    failure.copy(importedCount = importedIds.size, totalCount = queue.size)
                 }
+                lastImportUri = uri
+                return@launch
             }
             lastImportUri = null
             _importState.value = ImportState.Success(importedIds.last())

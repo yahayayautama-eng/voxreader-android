@@ -426,6 +426,7 @@
     <string name="import_error_unreadable_file">Could not read the selected file.</string>
     <string name="import_error_empty_file">File is empty.</string>
     <string name="import_error_file_too_large">File is too large. Maximum supported size is 300MB.</string>
+    <string name="import_error_too_big_for_phone">This document is too large for this phone\'s memory.</string>
     <string name="import_error_file_no_text">File contains no readable text.</string>
     <string name="import_error_generic">Could not import this document. Check that it is a valid TXT, EPUB, DOCX, or PDF file.</string>
     <string name="structure_error_manual_edits">This document has manual structure edits. Review the preview before applying changes.</string>

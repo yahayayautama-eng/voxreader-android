@@ -280,7 +280,7 @@ class TtsManager @Inject constructor(
         releasePreview()
         if (!paused) {
             if (audioManager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
-            context.startForegroundService(Intent(context, PlaybackService::class.java))
+            startService()
         }
         val continues = _state.value.isSpeaking
         stopPlayer()
@@ -309,6 +309,19 @@ class TtsManager @Inject constructor(
         }
         publishClock(start)
         if (sentences.isNotEmpty()) startBuffering(generation)
+    }
+
+    /**
+     * Asked for once per listening session. With the screen locked, Android refuses a second request even
+     * for a service that already runs, and that refusal would close the app between two chapters.
+     */
+    private fun startService() {
+        if (PlaybackService.isRunning) return
+        try {
+            context.startForegroundService(Intent(context, PlaybackService::class.java))
+        } catch (refused: IllegalStateException) {
+            Log.w(TAG, "Playing without the playback notification", refused)
+        }
     }
 
     fun pause() {
@@ -495,7 +508,9 @@ class TtsManager @Inject constructor(
         sleepTimerJob = minutes?.let { m ->
             scope.launch {
                 delay(m * 60_000L)
-                stop()
+                // Paused, not stopped: in the morning the book is where it fell silent.
+                _state.update { it.copy(sleepTimerMinutes = null) }
+                pause()
             }
         }
     }

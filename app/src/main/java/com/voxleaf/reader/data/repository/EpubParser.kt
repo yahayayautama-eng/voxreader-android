@@ -1,13 +1,12 @@
 package com.voxleaf.reader.data.repository
 
+import android.net.Uri
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserException
 import java.io.File
-import java.io.FileInputStream
+import java.io.IOException
 import java.io.InputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 
 object EpubParser {
     
@@ -15,6 +14,8 @@ object EpubParser {
     private const val MAX_ENTRIES = 20000
     private const val MAX_UNCOMPRESSED_SIZE = 300 * 1024 * 1024L // 300 MB
     private const val MAX_COVER_SIZE = 20 * 1024 * 1024L // 20 MB
+    private const val MAX_ENTRY_SIZE = 10 * 1024 * 1024L
+    private val TEXT_ENTRIES = listOf(".xml", ".opf", ".html", ".xhtml", ".htm", ".ncx")
     
     class ParseException(message: String) : Exception(message)
     
@@ -22,7 +23,7 @@ object EpubParser {
 
     data class NavTarget(val title: String, val normalizedHref: String, val fragment: String?)
 
-    data class ParagraphWithId(val paragraph: Paragraph, val elementId: String?)
+    data class ParagraphWithId(val paragraph: Paragraph, val elementIds: Set<String>)
 
     /**
      * One spine document. EPUBs are authored one file per chapter, so this is the book's real
@@ -38,65 +39,43 @@ object EpubParser {
         val coverBytes: ByteArray?
     )
 
-    fun parse(file: File): EpubResult {
+    fun parse(file: File): EpubResult = try {
+        ZipFile(file).use(::parse)
+    } catch (_: IOException) {
+        throw ParseException("The EPUB file is damaged.")
+    }
+
+    private fun parse(zip: ZipFile): EpubResult {
         var totalUncompressedSize = 0L
-        
-        // Step 1: Read all relevant entries into memory or temporary storage
-        // For simplicity and speed, we'll read small text entries into memory.
+
+        // Step 1: Read the text entries into memory; pictures and fonts are left where they are.
         val entries = mutableMapOf<String, ByteArray>()
-        var entriesCount = 0
-        
-        ZipInputStream(FileInputStream(file)).use { zis ->
-            var entry: ZipEntry? = zis.nextEntry
-            while (entry != null) {
-                entriesCount++
-                if (entriesCount > MAX_ENTRIES) {
-                    throw ParseException("Too many entries in EPUB archive.")
-                }
-                
-                if (!entry.isDirectory) {
-                    // Only read xml, opf, html, xhtml, ncx
-                    val name = entry.name.lowercase()
-                    if (name.endsWith(".xml") || name.endsWith(".opf") || 
-                        name.endsWith(".html") || name.endsWith(".xhtml") || name.endsWith(".htm") || name.endsWith(".ncx")) {
-                        
-                        val baos = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        var read = zis.read(buffer)
-                        var entrySize = 0L
-                        while (read != -1) {
-                            baos.write(buffer, 0, read)
-                            totalUncompressedSize += read
-                            entrySize += read
-                            if (totalUncompressedSize > MAX_UNCOMPRESSED_SIZE || entrySize > 10 * 1024 * 1024) {
-                                throw ParseException("Uncompressed data too large.")
-                            }
-                            read = zis.read(buffer)
-                        }
-                        entries[entry.name] = baos.toByteArray()
-                    } else {
-                        // Skip, but consume bytes
-                        var read = zis.read(ByteArray(8192))
-                        while (read != -1) {
-                            totalUncompressedSize += read
-                            if (totalUncompressedSize > MAX_UNCOMPRESSED_SIZE) {
-                                throw ParseException("Uncompressed data too large.")
-                            }
-                            read = zis.read(ByteArray(8192))
-                        }
-                    }
-                }
-                zis.closeEntry()
-                entry = zis.nextEntry
-            }
+        if (zip.size() > MAX_ENTRIES) throw ParseException("Too many entries in EPUB archive.")
+        for (entry in zip.entries()) {
+            val name = entry.name.lowercase()
+            if (entry.isDirectory || TEXT_ENTRIES.none(name::endsWith)) continue
+            val bytes = zip.getInputStream(entry).use { it.readAtMost(MAX_ENTRY_SIZE) }
+                ?: throw ParseException("Uncompressed data too large.")
+            totalUncompressedSize += bytes.size
+            if (totalUncompressedSize > MAX_UNCOMPRESSED_SIZE) throw ParseException("Uncompressed data too large.")
+            entries[entry.name] = withNumericEntities(bytes)
         }
-        
+
+        /** Links are written as web addresses, so a space is %20 and an accent may be too. */
+        fun find(path: String): Pair<String, ByteArray>? {
+            for (candidate in listOf(path, Uri.decode(path))) {
+                val normal = normalizePath(candidate)
+                (entries[candidate] ?: entries[normal])?.let { return normal to it }
+            }
+            return null
+        }
+
         // Step 2: Parse container.xml to find OPF
         val containerBytes = entries["META-INF/container.xml"] ?: throw ParseException("Missing META-INF/container.xml")
         val opfPath = parseContainerXml(containerBytes.inputStream()) ?: throw ParseException("No OPF file defined in container.xml")
         
         // Step 3: Parse OPF for metadata, manifest, spine, and navigation
-        val opfBytes = entries[opfPath] ?: throw ParseException("OPF file not found in archive: $opfPath")
+        val opfBytes = find(opfPath)?.second ?: throw ParseException("OPF file not found in archive: $opfPath")
         val opfDir = if (opfPath.contains("/")) opfPath.substringBeforeLast("/") + "/" else ""
         
         val (title, author, manifest, spine, coverHref, navHref) = parseOpf(opfBytes.inputStream())
@@ -111,9 +90,7 @@ object EpubParser {
             ?: emptyList()
 
         val navTargets = navHref?.let { href ->
-            val rawNavPath = opfDir + href.substringBefore("#")
-            val navPath = normalizePath(rawNavPath)
-            (entries[rawNavPath] ?: entries[navPath])?.let { bytes ->
+            find(opfDir + href.substringBefore("#"))?.let { (navPath, bytes) ->
                 val navDir = if (navPath.contains("/")) navPath.substringBeforeLast("/") + "/" else ""
                 parseNavDocument(bytes.inputStream(), navDir)
             }
@@ -131,17 +108,14 @@ object EpubParser {
         val chapters = mutableListOf<Chapter>()
         for (idref in spine) {
             val href = manifest[idref] ?: continue
-            val rawChapterPath = opfDir + href.substringBefore("#")
-            val chapterPath = normalizePath(rawChapterPath)
-
-            val chapterBytes = entries[rawChapterPath] ?: entries[chapterPath] ?: continue
+            val (chapterPath, chapterBytes) = find(opfDir + href.substringBefore("#")) ?: continue
             val fileTargets = allTargetsByFile[chapterPath] ?: emptyList()
 
             if (fileTargets.isNotEmpty()) {
-                val fileChapters = splitXhtmlByAnchors(chapterBytes.inputStream(), fileTargets)
+                val fileChapters = splitXhtmlByAnchors(chapterBytes, fileTargets)
                 chapters.addAll(fileChapters)
             } else {
-                val chapterParagraphs = parseXhtml(chapterBytes.inputStream())
+                val chapterParagraphs = parseXhtml(chapterBytes).map { it.paragraph }
                 if (chapterParagraphs.isNotEmpty()) {
                     chapters += Chapter(
                         title = tocTitles[chapterPath]
@@ -169,11 +143,14 @@ object EpubParser {
         val paragraphs = mergedChapters.flatMap { it.paragraphs }
 
         if (paragraphs.isEmpty()) {
+            if ("META-INF/encryption.xml" in entries) throw ParseException("This EPUB needs a password or is DRM-protected.")
             throw ParseException("No text found in EPUB file.")
         }
 
         val coverBytes = coverHref?.let { href ->
-            readSingleEntry(file, opfDir + href.substringBefore("#"))
+            val path = opfDir + href.substringBefore("#")
+            val entry = listOf(path, Uri.decode(path)).flatMap { listOf(it, normalizePath(it)) }.firstNotNullOfOrNull(zip::getEntry)
+            runCatching { entry?.let { zip.getInputStream(it).use { input -> input.readAtMost(MAX_COVER_SIZE) } } }.getOrNull()
         }
 
         return EpubResult(title, author, mergedChapters, paragraphs, coverBytes)
@@ -212,7 +189,7 @@ object EpubParser {
                             val src = parser.getAttributeValue(null, "src")
                             val label = pendingTitle?.trim()
                             if (src != null && !label.isNullOrEmpty()) {
-                                val fullPath = ncxDir + src.substringBefore("#")
+                                val fullPath = ncxDir + Uri.decode(src.substringBefore("#"))
                                 val fragment = if ("#" in src) src.substringAfter("#") else null
                                 targets += NavTarget(label, normalizePath(fullPath), fragment)
                             }
@@ -268,7 +245,7 @@ object EpubParser {
                             val href = parser.getAttributeValue(null, "href")
                             val title = if (parser.isEmptyElementTag) "" else readElementText(parser).trim()
                             if (href != null && title.isNotEmpty()) {
-                                val fullPath = navDir + href.substringBefore("#")
+                                val fullPath = navDir + Uri.decode(href.substringBefore("#"))
                                 val fragment = if ("#" in href) href.substringAfter("#") else null
                                 targets += NavTarget(title, normalizePath(fullPath), fragment)
                             }
@@ -302,12 +279,12 @@ object EpubParser {
     }
 
     private fun splitXhtmlByAnchors(
-        inputStream: InputStream,
+        xhtml: ByteArray,
         targets: List<NavTarget>
     ): List<Chapter> {
         if (targets.size < 2 || targets.all { it.fragment == null }) {
             // Single chapter, no splitting needed
-            val paragraphs = parseXhtml(inputStream)
+            val paragraphs = parseXhtml(xhtml).map { it.paragraph }
             if (paragraphs.isEmpty()) return emptyList()
             val title = targets.firstOrNull()?.title
                 ?: paragraphs.firstOrNull { it.isHeading }?.text
@@ -315,7 +292,7 @@ object EpubParser {
         }
         
         // Parse all paragraphs with their element IDs tracked
-        val allParagraphs = parseXhtmlWithIds(inputStream)
+        val allParagraphs = parseXhtml(xhtml)
         if (allParagraphs.isEmpty()) return emptyList()
         val chapters = mutableListOf<Chapter>()
         
@@ -324,14 +301,15 @@ object EpubParser {
         var currentTitle = targets.first().title
         var currentParagraphs = mutableListOf<Paragraph>()
         
-        for ((paragraph, elementId) in allParagraphs) {
-            if (elementId != null && fragmentToTitle.containsKey(elementId)) {
+        for ((paragraph, elementIds) in allParagraphs) {
+            val title = elementIds.firstNotNullOfOrNull(fragmentToTitle::get)
+            if (title != null) {
                 // Flush current chapter
                 if (currentParagraphs.isNotEmpty()) {
                     chapters += Chapter(currentTitle, currentParagraphs.toList())
                     currentParagraphs = mutableListOf()
                 }
-                currentTitle = fragmentToTitle[elementId] ?: currentTitle
+                currentTitle = title
             }
             currentParagraphs += paragraph
         }
@@ -342,34 +320,6 @@ object EpubParser {
         return chapters
     }
 
-    private fun readSingleEntry(file: File, targetPath: String): ByteArray? {
-        return try {
-            ZipInputStream(FileInputStream(file)).use { zis ->
-                var entry: ZipEntry? = zis.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory && entry.name == targetPath) {
-                        val baos = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        var read = zis.read(buffer)
-                        var size = 0L
-                        while (read != -1) {
-                            baos.write(buffer, 0, read)
-                            size += read
-                            if (size > MAX_COVER_SIZE) return null
-                            read = zis.read(buffer)
-                        }
-                        return baos.toByteArray()
-                    }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
-                }
-            }
-            null
-        } catch (_: Exception) {
-            null
-        }
-    }
-    
     private fun parseContainerXml(inputStream: InputStream): String? {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
@@ -464,137 +414,88 @@ object EpubParser {
         return OpfData(title, author, manifest, spine, coverHref, navHref)
     }
     
-    private fun parseXhtml(inputStream: InputStream): List<Paragraph> {
-        val parser = Xml.newPullParser()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        parser.setInput(inputStream, null)
-        
-        val paragraphs = mutableListOf<Paragraph>()
-        var currentText = java.lang.StringBuilder()
-        var isHeading = false
-        var isList = false
-        var inBody = false
-        
-        var currentBlockElement: String? = null
-        
-        try {
-            var eventType = parser.eventType
-            while (eventType != XmlPullParser.END_DOCUMENT) {
-                when (eventType) {
-                    XmlPullParser.START_TAG -> {
-                        val name = parser.name.lowercase()
-                        if (name == "body") inBody = true
-                        if (inBody) {
-                            if (name == "p" || name.startsWith("h") && name.length == 2 || name == "div" || name == "li") {
-                                currentBlockElement = name
-                                currentText.clear()
-                                isHeading = name.startsWith("h") && name.length == 2
-                                isList = name == "li"
-                            } else if (name == "br") {
-                                currentText.append(" ")
-                            }
-                        }
-                    }
-                    XmlPullParser.TEXT -> {
-                        if (inBody && currentBlockElement != null) {
-                            currentText.append(parser.text)
-                        }
-                    }
-                    XmlPullParser.END_TAG -> {
-                        val name = parser.name.lowercase()
-                        if (name == "body") inBody = false
-                        if (name == currentBlockElement) {
-                            val text = currentText.toString().replace(Regex("\\s+"), " ").trim()
-                            if (text.isNotEmpty()) {
-                                val formattedText = if (isList) "- $text" else text
-                                paragraphs.add(Paragraph(formattedText, isHeading))
-                            }
-                            currentBlockElement = null
-                        }
-                    }
-                }
-                eventType = parser.next()
-            }
-        } catch (_: Exception) {
-            // Ignore malformed XML within chapters
-        }
-        
-        return paragraphs
-    }
-
-    private fun parseXhtmlWithIds(inputStream: InputStream): List<ParagraphWithId> {
-        val parser = Xml.newPullParser()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        parser.setInput(inputStream, null)
-
+    /**
+     * Text of one spine document. A paragraph ends wherever any block begins or ends, so words standing
+     * directly in a `<div>`, a table cell or a quotation are read too, and only once. If the markup is
+     * broken, the forgiving reader made for Kindle books takes the page instead of losing its end.
+     */
+    private fun parseXhtml(xhtml: ByteArray): List<ParagraphWithId> {
         val paragraphs = mutableListOf<ParagraphWithId>()
-        var currentText = java.lang.StringBuilder()
-        var isHeading = false
-        var isList = false
+        val text = StringBuilder()
+        var ids = mutableSetOf<String>()
         var inBody = false
+        var skipped = 0
+        var heading: String? = null
+        var listItem = false
 
-        var currentBlockElement: String? = null
-        var currentBlockId: String? = null
-        var pendingId: String? = null
+        fun endParagraph() {
+            val line = text.toString().replace(SPACES, " ").trim()
+            text.clear()
+            if (line.isEmpty()) return
+            paragraphs += ParagraphWithId(Paragraph(if (listItem) "- $line" else line, heading != null), ids)
+            ids = mutableSetOf()
+            listItem = false
+        }
 
         try {
-            var eventType = parser.eventType
-            while (eventType != XmlPullParser.END_DOCUMENT) {
-                when (eventType) {
+            val parser = Xml.newPullParser()
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            parser.setInput(xhtml.inputStream(), null)
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                when (event) {
                     XmlPullParser.START_TAG -> {
-                        val name = parser.name.lowercase()
-                        if (name == "body") inBody = true
-                        if (inBody) {
-                            val elemId = parser.getAttributeValue(null, "id")
-                                ?: (if (name == "a") parser.getAttributeValue(null, "name") else null)
-                            if (elemId != null) {
-                                if (currentBlockElement != null) {
-                                    currentBlockId = elemId
-                                } else {
-                                    pendingId = elemId
-                                }
-                            }
-
-                            if (name == "p" || name.startsWith("h") && name.length == 2 || name == "div" || name == "li") {
-                                currentBlockElement = name
-                                currentBlockId = elemId ?: pendingId
-                                pendingId = null
-                                currentText.clear()
-                                isHeading = name.startsWith("h") && name.length == 2
-                                isList = name == "li"
-                            } else if (name == "br") {
-                                currentText.append(" ")
+                        val name = parser.name.lowercase().substringAfter(':')
+                        when {
+                            skipped > 0 -> skipped++
+                            name == "body" -> inBody = true
+                            !inBody -> Unit
+                            name in NOT_READ -> skipped = 1
+                            else -> {
+                                if (name in BLOCKS) endParagraph()
+                                (parser.getAttributeValue(null, "id") ?: parser.getAttributeValue(null, "name").takeIf { name == "a" })
+                                    ?.let(ids::add)
+                                if (name in HEADINGS) heading = name
+                                if (name == "li") listItem = true
+                                if (name == "br") text.append(' ')
                             }
                         }
                     }
-                    XmlPullParser.TEXT -> {
-                        if (inBody && currentBlockElement != null) {
-                            currentText.append(parser.text)
-                        }
-                    }
+                    XmlPullParser.TEXT -> if (inBody && skipped == 0) text.append(parser.text)
                     XmlPullParser.END_TAG -> {
-                        val name = parser.name.lowercase()
-                        if (name == "body") inBody = false
-                        if (name == currentBlockElement) {
-                            val text = currentText.toString().replace(Regex("\\s+"), " ").trim()
-                            if (text.isNotEmpty()) {
-                                val formattedText = if (isList) "- $text" else text
-                                paragraphs.add(ParagraphWithId(Paragraph(formattedText, isHeading), currentBlockId))
-                                currentBlockId = null
-                            } else if (currentBlockId != null) {
-                                pendingId = currentBlockId
-                                currentBlockId = null
+                        val name = parser.name.lowercase().substringAfter(':')
+                        when {
+                            skipped > 0 -> skipped--
+                            name == "body" -> {
+                                endParagraph()
+                                inBody = false
                             }
-                            currentBlockElement = null
+                            name in BLOCKS -> {
+                                endParagraph()
+                                if (name == heading) heading = null
+                                if (name == "li") listItem = false
+                            }
                         }
                     }
                 }
-                eventType = parser.next()
+                event = parser.next()
             }
         } catch (_: Exception) {
-            // Ignore malformed XML within chapters
+            endParagraph()
+            val page = HtmlTextExtractor.extract(decodeText(xhtml))
+            if (page.sumOf { it.text.length } > paragraphs.sumOf { it.paragraph.text.length }) {
+                return page.map { ParagraphWithId(Paragraph(it.text, it.isHeading), emptySet()) }
+            }
         }
-
         return paragraphs
     }
+
+    private val SPACES = Regex("[\\s\\u00A0]+")
+    private val HEADINGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
+    private val BLOCKS = HEADINGS + setOf(
+        "p", "div", "li", "ul", "ol", "dl", "dt", "dd", "blockquote", "section", "article", "aside", "header", "footer",
+        "main", "figure", "figcaption", "table", "caption", "tr", "td", "th", "pre", "address", "center", "hr"
+    )
+    /** A contents page made of links, and what is not text at all. */
+    private val NOT_READ = setOf("script", "style", "nav", "iframe", "object", "svg")
 }

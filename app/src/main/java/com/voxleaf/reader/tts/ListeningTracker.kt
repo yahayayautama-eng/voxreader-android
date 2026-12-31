@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -25,8 +26,8 @@ import javax.inject.Singleton
  *
  * Lives at the application scope on purpose: playback continues in the foreground service after the
  * reader's ViewModel is gone, and a ViewModel-side timer would drop exactly the long background
- * sessions the stats screen exists to show. [TtsManager] knows when audio is playing but not which
- * book it belongs to, so the reader reports the book and this joins the two.
+ * sessions the stats screen exists to show. The reading place is saved here for the same reason:
+ * leaving the reader while the voice went on used to leave the place where the screen was closed.
  *
  * ponytail: fixed [TICK_SECONDS] ticks, so up to one tick of the final partial interval is lost.
  * Move to timestamp deltas if per-second accuracy ever matters.
@@ -39,15 +40,15 @@ import javax.inject.Singleton
  * behind the store's purchase check if that ever matters.
  */
 @Singleton
-class ListeningTracker @Inject constructor(
+class ListeningTracker internal constructor(
     private val ttsManager: TtsManager,
     private val bookRepository: BookRepository,
-    private val proStore: ProStore
+    private val proStore: ProStore,
+    private val scope: CoroutineScope
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    @Volatile
-    private var currentBookId: String? = null
+    @Inject
+    constructor(ttsManager: TtsManager, bookRepository: BookRepository, proStore: ProStore) :
+        this(ttsManager, bookRepository, proStore, CoroutineScope(SupervisorJob() + Dispatchers.IO))
 
     private val _limitReached = MutableStateFlow(false)
 
@@ -58,12 +59,22 @@ class ListeningTracker @Inject constructor(
         scope.launch {
             while (true) {
                 delay(TICK_SECONDS * 1000L)
-                val bookId = currentBookId ?: continue
-                if (ttsManager.state.value.isSpeaking) {
+                val state = ttsManager.state.value
+                val bookId = state.nowPlaying?.bookId ?: continue
+                if (state.isSpeaking) {
                     bookRepository.recordListening(bookId, TICK_SECONDS)
                     enforceLimit()
                 }
             }
+        }
+        scope.launch {
+            ttsManager.state
+                .filter { it.isSpeaking }
+                .mapNotNull { state -> state.nowPlaying?.let { Triple(it.bookId, it.chapterIndex, state.currentSentenceIndex) } }
+                .distinctUntilChanged()
+                .collect { (bookId, chapter, sentence) ->
+                    runCatching { bookRepository.updateBookProgress(bookId, chapter, sentence) }
+                }
         }
         if (BuildConfig.DAILY_LISTEN_LIMIT_SECONDS > 0) {
             scope.launch {
@@ -73,10 +84,6 @@ class ListeningTracker @Inject constructor(
                     .collect { enforceLimit() }
             }
         }
-    }
-
-    fun setCurrentBook(bookId: String?) {
-        currentBookId = bookId
     }
 
     fun dismissLimit() {

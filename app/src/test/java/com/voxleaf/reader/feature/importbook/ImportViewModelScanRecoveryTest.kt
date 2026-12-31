@@ -225,8 +225,29 @@ class ImportViewModelScanRecoveryTest {
         assertEquals(1, recognitions)
     }
 
+    @Test
+    fun `one bad file among several does not keep the others out`() = runTest(dispatcher) {
+        val asked = mutableListOf<String>()
+        val viewModel = viewModel(
+            store(temporaryFolder.newFolder("several")),
+            textImporter = ImportTextBookUseCase { uri ->
+                asked += uri.toString()
+                flowOf(if ("bad" in uri.toString()) ImportState.Error("Damaged") else ImportState.Success(uri.toString()))
+            }
+        )
+        viewModel.importBooks(listOf("content://f/1", "content://f/bad", "content://f/3").map(android.net.Uri::parse))
+        runCurrent()
+        assertEquals(3, asked.size)
+        assertEquals(ImportState.Error("Damaged", importedCount = 2, totalCount = 3), viewModel.importState.value)
+
+        viewModel.retryImport()
+        runCurrent()
+        assertEquals("content://f/bad", asked.last())
+    }
+
     private fun viewModel(
         store: ScanSessionStore,
+        textImporter: ImportTextBookUseCase = ImportTextBookUseCase { flowOf(ImportState.Idle) },
         scannedImporter: ImportScannedBookUseCase = ImportScannedBookUseCase { _, _ -> flowOf(ImportState.Idle) },
         processor: ScannedPageProcessor = ScannedPageProcessor(
             scanRoot = temporaryFolder.root,
@@ -234,7 +255,7 @@ class ImportViewModelScanRecoveryTest {
             recognize = { "" }
         )
     ) = ImportViewModel(
-        importTextBook = ImportTextBookUseCase { flowOf(ImportState.Idle) },
+        importTextBook = textImporter,
         importScannedBook = scannedImporter,
         scanSessionStore = store,
         scannedPageProcessor = processor

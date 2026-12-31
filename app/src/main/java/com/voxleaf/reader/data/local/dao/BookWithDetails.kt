@@ -7,6 +7,17 @@ import com.voxleaf.reader.data.local.entity.ReadingProgressEntity
 import com.voxleaf.reader.data.local.entity.SectionEntity
 import com.voxleaf.reader.data.local.entity.TextChunkEntity
 
+/** What a list of books shows. The text of a whole library is many megabytes and is read only for the open book. */
+data class BookWithProgress(
+    @Embedded val book: BookEntity,
+
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "bookId"
+    )
+    val progress: ReadingProgressEntity?
+)
+
 data class BookWithDetails(
     @Embedded val book: BookEntity,
     

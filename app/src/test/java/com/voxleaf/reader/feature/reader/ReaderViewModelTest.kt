@@ -4,7 +4,6 @@ import com.voxleaf.reader.data.local.datastore.AppSettingsManager
 import com.voxleaf.reader.domain.repository.Book
 import com.voxleaf.reader.domain.repository.BookRepository
 import com.voxleaf.reader.domain.repository.Chapter
-import com.voxleaf.reader.tts.ListeningTracker
 import com.voxleaf.reader.tts.NowPlaying
 import com.voxleaf.reader.tts.TtsChapter
 import com.voxleaf.reader.tts.TtsManager
@@ -36,7 +35,6 @@ class ReaderViewModelTest {
     private lateinit var bookRepository: BookRepository
     private lateinit var ttsManager: TtsManager
     private lateinit var appSettingsManager: AppSettingsManager
-    private lateinit var listeningTracker: ListeningTracker
 
     private val ttsStateFlow = MutableStateFlow(TtsState())
     private val ttsRateFlow = MutableStateFlow(1.0f)
@@ -54,7 +52,6 @@ class ReaderViewModelTest {
         bookRepository = mockk(relaxed = true)
         ttsManager = mockk(relaxed = true)
         appSettingsManager = mockk(relaxed = true)
-        listeningTracker = mockk(relaxed = true)
 
         every { ttsManager.state } returns ttsStateFlow
         every { appSettingsManager.ttsRateFlow } returns ttsRateFlow
@@ -72,12 +69,29 @@ class ReaderViewModelTest {
     }
 
     @Test
+    fun `opening a book that is already playing shows it playing, at the voice's place`() = runTest(testDispatcher) {
+        val book = Book("b1", "Test", "A", totalChapters = 2, chapters = listOf(
+            Chapter(1, "One", "One a. One b.", 1), Chapter(2, "Two", "Two a. Two b. Two c.", 1)
+        ))
+        coEvery { bookRepository.getBookById("b1") } returns book
+        ttsStateFlow.value = TtsState(isSpeaking = true, currentSentenceIndex = 2, nowPlaying = NowPlaying("b1", "Test", 1, "Two", null))
+        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, mockk(relaxed = true))
+        viewModel.loadBook("b1")
+        testDispatcher.scheduler.advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertTrue(state.isTtsPlaying)
+        assertEquals(1, state.currentChapterIndex)
+        assertEquals(2, state.currentSentenceIndex)
+        assertEquals(3, state.textChunks.size)
+    }
+
+    @Test
     fun `loadBook updates ui state with chunks and restores progress`() = runTest(testDispatcher) {
         val chapter = Chapter(1, "Chapter 1", "This is sentence one. This is sentence two.", 1)
         val book = Book("1", "Title", "Author", "path", currentChapterIndex = 0, chapters = listOf(chapter))
         coEvery { bookRepository.getBookById("1") } returns book
 
-        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, listeningTracker, mockk(relaxed = true))
+        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, mockk(relaxed = true))
         viewModel.loadBook("1")
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -90,7 +104,7 @@ class ReaderViewModelTest {
 
     @Test
     fun `observeTtsState updates ui state properly`() = runTest(testDispatcher) {
-        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, listeningTracker, mockk(relaxed = true))
+        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, mockk(relaxed = true))
         testDispatcher.scheduler.advanceUntilIdle()
 
         ttsStateFlow.value = TtsState(isSpeaking = true, currentSentenceIndex = 5, speechRate = 1.5f)
@@ -107,7 +121,7 @@ class ReaderViewModelTest {
         val chapter = Chapter(1, "Chapter 1", "First sentence. Second sentence.", 1)
         val book = Book("1", "Title", "Author", currentPosition = 0, chapters = listOf(chapter))
         coEvery { bookRepository.getBookById("1") } returns book
-        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, listeningTracker, mockk(relaxed = true))
+        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, mockk(relaxed = true))
 
         viewModel.loadBook("1")
         testDispatcher.scheduler.advanceUntilIdle()
@@ -121,7 +135,7 @@ class ReaderViewModelTest {
     private fun openBook(listen: Boolean): ReaderViewModel {
         val chapter = Chapter(1, "Chapter 1", "First sentence. Second sentence.", 1)
         coEvery { bookRepository.getBookById("1") } returns Book("1", "Title", "Author", chapters = listOf(chapter))
-        return ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, listeningTracker, mockk(relaxed = true))
+        return ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, mockk(relaxed = true))
             .also { it.loadBook("1", listen = listen) }
     }
 
@@ -168,7 +182,7 @@ class ReaderViewModelTest {
             "1", "Title", "Author",
             chapters = listOf(Chapter(1, "One", "Only."), Chapter(2, "Two", "Last."))
         )
-        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, listeningTracker, mockk(relaxed = true))
+        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, mockk(relaxed = true))
         viewModel.loadBook("1")
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -184,7 +198,7 @@ class ReaderViewModelTest {
     fun `play action streams immediately`() = runTest(testDispatcher) {
         val chapter = Chapter(1, "Chapter 1", "First sentence. Second sentence.", 1)
         coEvery { bookRepository.getBookById("1") } returns Book("1", "Title", "Author", chapters = listOf(chapter))
-        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, listeningTracker, mockk(relaxed = true))
+        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, mockk(relaxed = true))
 
         viewModel.loadBook("1")
         testDispatcher.scheduler.advanceUntilIdle()
@@ -204,7 +218,7 @@ class ReaderViewModelTest {
         )
         coEvery { bookRepository.getBookById("1") } returns
             Book("1", "Title", "Author", chapters = chapters)
-        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, listeningTracker, mockk(relaxed = true))
+        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, mockk(relaxed = true))
 
         viewModel.loadBook("1")
         testDispatcher.scheduler.advanceUntilIdle()

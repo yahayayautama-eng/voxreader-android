@@ -18,8 +18,10 @@ import com.voxleaf.reader.domain.repository.Bookmark
 import com.voxleaf.reader.domain.repository.Chapter
 import com.voxleaf.reader.domain.repository.Highlight
 import com.voxleaf.reader.domain.repository.ListeningDay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.UUID
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -35,21 +37,7 @@ class RoomBookRepository @Inject constructor(
     private val listeningDao: ListeningDao
 ) : BookRepository {
 
-    private fun BookWithDetails.toDomainModel(): Book {
-        return Book(
-            id = book.id,
-            title = book.title,
-            author = book.author,
-            description = book.description,
-            genre = book.genre,
-            coverColorHex = book.coverColorHex,
-            coverImagePath = book.coverImagePath,
-            totalChapters = book.totalChapters,
-            currentChapterIndex = progress?.currentChapterIndex ?: 0,
-            currentPosition = progress?.currentPosition ?: 0,
-            audioPositionMs = progress?.audioPositionMs ?: 0L,
-            isFavorite = book.isFavorite,
-            lastProgressUpdatedAt = progress?.lastUpdatedAt ?: 0L,
+    private fun BookWithDetails.toDomainModel(): Book = summary(book, progress).copy(
             chapters = sections.sortedBy { it.section.chapterNumber }.map { sectionWithChunks ->
                 Chapter(
                     chapterNumber = sectionWithChunks.section.chapterNumber,
@@ -66,23 +54,41 @@ class RoomBookRepository @Inject constructor(
                 )
             }
         )
-    }
 
+    private fun summary(book: BookEntity, progress: ReadingProgressEntity?) = Book(
+        id = book.id,
+        title = book.title,
+        author = book.author,
+        description = book.description,
+        genre = book.genre,
+        coverColorHex = book.coverColorHex,
+        coverImagePath = book.coverImagePath,
+        totalChapters = book.totalChapters,
+        currentChapterIndex = progress?.currentChapterIndex ?: 0,
+        currentPosition = progress?.currentPosition ?: 0,
+        audioPositionMs = progress?.audioPositionMs ?: 0L,
+        isFavorite = book.isFavorite,
+        lastProgressUpdatedAt = progress?.lastUpdatedAt ?: 0L,
+        chapters = emptyList()
+    )
+
+    /** Without their chapters: every sentence read updates this list, and the text is only needed to read. */
     override fun getBooks(): Flow<List<Book>> {
         return bookDao.getBooks().map { entities ->
-            entities.map { it.toDomainModel() }
+            entities.map { summary(it.book, it.progress) }
         }
     }
 
     override fun searchBooks(query: String): Flow<List<Book>> {
         if (query.isBlank()) return getBooks()
         return bookDao.searchBooks(query).map { entities ->
-            entities.map { it.toDomainModel() }
+            entities.map { summary(it.book, it.progress) }
         }
     }
 
     override suspend fun getBookById(id: String): Book? {
-        return bookDao.getBookById(id)?.toDomainModel()
+        val book = bookDao.getBookById(id) ?: return null
+        return withContext(Dispatchers.Default) { book.toDomainModel() }
     }
 
     override suspend fun addBook(book: Book) {
@@ -127,7 +133,7 @@ class RoomBookRepository @Inject constructor(
                 )
             )
             // Split content roughly by sentences for TextChunkEntity
-            val sentences = chapter.content.split(Regex("(?<=[.!?])\\s+")).filter { it.isNotBlank() }
+            val sentences = storedSentences(chapter.content)
             sentences.forEachIndexed { index, sentence ->
                 chunks.add(
                     TextChunkEntity(
@@ -160,13 +166,13 @@ class RoomBookRepository @Inject constructor(
 
     override suspend fun removeBook(bookId: String) {
         val sourceFile = bookDao.getSourceFilePath(bookId)
+        val cover = bookDao.getCoverImagePath(bookId)
         bookDao.deleteBook(bookId)
         java.io.File(java.io.File(context.filesDir, "audiobooks"), bookId).deleteRecursively()
-        sourceFile?.let { path ->
-            val file = java.io.File(path)
-            if (file.parentFile?.canonicalFile == java.io.File(context.filesDir, "imports").canonicalFile) {
-                file.delete()
-            }
+        // The copy of the document and its cover picture go as well.
+        listOf(sourceFile to "imports", cover to "covers").forEach { (path, folder) ->
+            val file = java.io.File(path ?: return@forEach)
+            if (file.parentFile?.canonicalFile == java.io.File(context.filesDir, folder).canonicalFile) file.delete()
         }
     }
 

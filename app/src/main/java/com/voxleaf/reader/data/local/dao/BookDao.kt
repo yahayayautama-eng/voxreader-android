@@ -15,11 +15,11 @@ import kotlinx.coroutines.flow.Flow
 interface BookDao {
     @Transaction
     @Query("SELECT * FROM books")
-    fun getBooks(): Flow<List<BookWithDetails>>
+    fun getBooks(): Flow<List<BookWithProgress>>
 
     @Transaction
     @Query("SELECT * FROM books WHERE title LIKE '%' || :query || '%' OR author LIKE '%' || :query || '%' OR description LIKE '%' || :query || '%' OR genre LIKE '%' || :query || '%'")
-    fun searchBooks(query: String): Flow<List<BookWithDetails>>
+    fun searchBooks(query: String): Flow<List<BookWithProgress>>
 
     @Transaction
     @Query("SELECT * FROM books WHERE id = :id")
@@ -78,6 +78,9 @@ interface BookDao {
         description: String,
         genre: String
     )
+
+    @Query("SELECT coverImagePath FROM books WHERE id = :bookId")
+    suspend fun getCoverImagePath(bookId: String): String?
 
     @Query("SELECT sourceFilePath FROM books WHERE id = :bookId")
     suspend fun getSourceFilePath(bookId: String): String?
