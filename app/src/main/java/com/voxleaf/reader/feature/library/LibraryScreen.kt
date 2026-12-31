@@ -205,7 +205,11 @@ fun LibraryScreenContent(
                     actionLabel = stringResource(R.string.lib_import_document),
                     icon = VoxIcons.Book,
                     onAction = { onAction(LibraryUiAction.OnAddBookClick) }
-                )
+                ) {
+                    OutlinedButton(onClick = onPaste, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.library_paste_text))
+                    }
+                }
                 is LibraryUiState.Success -> LibraryShelf(
                     uiState, onAction, onResume, onSearch, onPaste, sharedScope, animatedScope
                 )

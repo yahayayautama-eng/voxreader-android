@@ -30,7 +30,8 @@ fun EmptyState(
     icon: ImageVector = Icons.Outlined.Info,
     title: String? = null,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    secondAction: @Composable () -> Unit = {}
 ) {
     Column(
         modifier = modifier.fillMaxSize().padding(32.dp),
@@ -63,6 +64,7 @@ fun EmptyState(
         if (actionLabel != null && onAction != null) {
             Spacer(modifier = Modifier.height(24.dp))
             Button(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) { Text(actionLabel) }
+            secondAction()
         }
     }
 }
