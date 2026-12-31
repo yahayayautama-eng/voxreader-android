@@ -11,6 +11,9 @@ import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -44,6 +47,7 @@ class SherpaTtsEngine @Inject constructor(
     private val legacyKokoroDir = File(runtimeDir, KOKORO_DIR)
     private val liveOutputDir = File(context.filesDir, "sherpa-playback")
 
+    private val synthesis = Mutex()
     private val loaded = arrayOfNulls<OfflineTts>(VoiceModel.entries.size)
     private val failed = BooleanArray(VoiceModel.entries.size)
 
@@ -90,7 +94,32 @@ class SherpaTtsEngine @Inject constructor(
     }
 
     override suspend fun synthesize(text: String, voiceId: String, speed: Float): File? =
-        withContext(Dispatchers.IO) { generate(text, voiceId, speed, liveOutputDir) }
+        // One at a time. The model can't be interrupted, so skipping quickly used to leave several
+        // sentences being made side by side, each slowing the only one still wanted. A request that
+        // was dropped while it waited never starts.
+        synthesis.withLock {
+            withContext(Dispatchers.IO) {
+                generate(text, voiceId, speed, liveOutputDir)?.also { file ->
+                    if (!isActive) file.delete()
+                }
+            }
+        }
+
+    override suspend fun prepare(voiceId: String, load: Boolean) = withContext(Dispatchers.IO) {
+        if (load) {
+            ensureInitialized(route(ENGLISH_SAMPLE, voiceId).model)
+        } else {
+            runCatching { unpack() }
+        }
+        Unit
+    }
+
+    @Synchronized
+    private fun unpack() {
+        // Audio from a run that was killed is never played, only takes space.
+        if (loaded.all { it == null }) liveOutputDir.deleteRecursively()
+        extractBaseIfNeeded()
+    }
 
     private fun generate(text: String, voiceId: String, speed: Float, outputDir: File): File? {
         if (text.isBlank()) return null
@@ -225,6 +254,7 @@ class SherpaTtsEngine @Inject constructor(
         private const val ESPEAK_DATA = "espeak-ng-data"
         private const val MARKER = ".model-version"
         private const val TAG = "SherpaTtsEngine"
+        private const val ENGLISH_SAMPLE = "Hello"
         private const val WAV_HEADER_BYTES = 44L
         private const val MIN_SPEED = 0.5f
         private const val MAX_SPEED = 2f

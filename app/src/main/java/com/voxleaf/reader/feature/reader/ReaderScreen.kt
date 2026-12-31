@@ -979,10 +979,10 @@ internal fun ReaderPlayer(
                     onClick = { onAction(ReaderUiAction.OnPlayPauseTts) },
                     modifier = Modifier.testTag("tts_play_pause_button")
                 )
-                PlayerIcon(VoxIcons.Next, R.string.reader_next_sentence) {
+                PlayerIcon(VoxIcons.Next, R.string.reader_next_sentence, enabled = !uiState.isFinished) {
                     onAction(ReaderUiAction.OnNextSentence)
                 }
-                SkipButton(forward = true) { onAction(ReaderUiAction.OnSkipForward) }
+                SkipButton(forward = true, enabled = !uiState.isFinished) { onAction(ReaderUiAction.OnSkipForward) }
                 PlayerIcon(
                     VoxIcons.NextChapter,
                     R.string.reader_next_chapter,
@@ -1007,8 +1007,8 @@ private fun RowScope.PlayerIcon(
 }
 
 @Composable
-private fun RowScope.SkipButton(forward: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.weight(1f)) {
+private fun RowScope.SkipButton(forward: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f)) {
         SkipSecondsIcon(
             forward = forward,
             seconds = SKIP_SECONDS,

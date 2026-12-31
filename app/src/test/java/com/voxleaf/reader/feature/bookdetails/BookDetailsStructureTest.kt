@@ -54,7 +54,7 @@ class BookDetailsStructureTest {
             StructurePreview(proposed, proposed, addedCount = 0, removedCount = 0, changedCount = 0)
         )
         coEvery { structure.apply("book", any()) } returns StructureResult.Applied
-        val viewModel = BookDetailsViewModel(mockk(relaxed = true), repository, legacyRedetect, structure)
+        val viewModel = BookDetailsViewModel(mockk(relaxed = true), repository, legacyRedetect, structure, mockk(relaxed = true))
         viewModel.loadBook("book")
         dispatcher.scheduler.advanceUntilIdle()
 
@@ -77,12 +77,26 @@ class BookDetailsStructureTest {
     }
 
     @Test
+    fun `opening a book loads the voice ahead and deleting it stops the voice`() = runTest(dispatcher) {
+        val tts = mockk<com.voxleaf.reader.tts.TtsManager>(relaxed = true)
+        val viewModel = BookDetailsViewModel(mockk(relaxed = true), repository, legacyRedetect, structure, tts)
+        viewModel.loadBook("book")
+        dispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) { tts.prepareVoice(load = true) }
+
+        viewModel.handleAction(BookDetailsUiAction.OnDeleteBook)
+        dispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) { tts.stopBook("book") }
+        coVerify(exactly = 1) { repository.removeBook("book") }
+    }
+
+    @Test
     fun `cancel closes preview without applying`() = runTest(dispatcher) {
         val proposed = listOf(draft("one", "One", "First sentence."))
         coEvery { structure.analyze("book") } returns StructureResult.Preview(
             StructurePreview(proposed, proposed, 0, 0, 0)
         )
-        val viewModel = BookDetailsViewModel(mockk(relaxed = true), repository, legacyRedetect, structure)
+        val viewModel = BookDetailsViewModel(mockk(relaxed = true), repository, legacyRedetect, structure, mockk(relaxed = true))
         viewModel.loadBook("book")
         dispatcher.scheduler.advanceUntilIdle()
         viewModel.handleAction(BookDetailsUiAction.OnRedetectChapters)

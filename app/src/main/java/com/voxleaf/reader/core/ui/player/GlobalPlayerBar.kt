@@ -59,6 +59,7 @@ data class PlayerBarState(
     val sentenceIndex: Int,
     val bookProgress: Float,
     val isPlaying: Boolean,
+    val isFinished: Boolean = false,
     /** Shown in place of the chapter line while something needs saying. */
     val status: PlayerStatus? = null
 )
@@ -95,6 +96,7 @@ class GlobalPlayerViewModel @Inject constructor(
                     tts.totalSentences
                 ),
                 isPlaying = tts.isSpeaking || tts.isPreparing,
+                isFinished = tts.isFinished,
                 status = when {
                     tts.isPreparing -> PlayerStatus.Preparing
                     tts.errorMessage != null -> PlayerStatus.Failed(tts.errorMessage)
@@ -161,7 +163,7 @@ internal fun GlobalPlayerBarContent(
                 onClick = onPlayPause,
                 modifier = Modifier.testTag("global_player_play_pause")
             )
-            IconButton(onClick = { onSkipSeconds(SKIP_SECONDS) }) {
+            IconButton(onClick = { onSkipSeconds(SKIP_SECONDS) }, enabled = !state.isFinished) {
                 SkipSecondsIcon(
                     forward = true,
                     seconds = SKIP_SECONDS,

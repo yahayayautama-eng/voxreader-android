@@ -17,6 +17,7 @@ class VoiceSelectionViewModel @Inject constructor(
     /** TtsManager is the single source of truth for voices/engine now — no separate copy to drift. */
     val uiState = ttsManager.state
     val isPro: Flow<Boolean> = proStore.isPro
+    val timings = ttsManager.timings
 
     init {
         ttsManager.refreshVoices()

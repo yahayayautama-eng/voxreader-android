@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.sign
 
 @HiltViewModel
 class ReaderViewModel @Inject constructor(
@@ -118,6 +119,7 @@ class ReaderViewModel @Inject constructor(
                         isTtsPlaying = ownsPlayback && ttsState.isSpeaking,
                         isTtsPaused = ownsPlayback && ttsState.isPaused,
                         isTtsPreparing = ownsPlayback && ttsState.isPreparing,
+                        isFinished = ownsPlayback && ttsState.isFinished,
                         currentSentenceIndex = if (ownsPlayback) ttsState.currentSentenceIndex else it.currentSentenceIndex,
                         ttsRate = ttsState.speechRate,
                         ttsEngineId = ttsState.engineId,
@@ -190,6 +192,7 @@ class ReaderViewModel @Inject constructor(
     fun loadBook(bookId: String, bookmarkChapterIndex: Int? = null, bookmarkSentenceIndex: Int? = null, listen: Boolean = false) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
+            ttsManager.prepareVoice(load = true)
             val book = bookRepository.getBookById(bookId)
             if (book != null) {
                 listeningTracker.setCurrentBook(bookId)
@@ -246,6 +249,8 @@ class ReaderViewModel @Inject constructor(
                     ttsManager.pause()
                 } else if (state.isTtsPaused) {
                     ttsManager.resume()
+                } else if (state.isTtsPreparing || state.isFinished) {
+                    ttsManager.togglePlayback()
                 } else {
                     state.book?.let { book ->
                         playBook(book, state.currentChapterIndex, state.currentSentenceIndex)
@@ -276,7 +281,7 @@ class ReaderViewModel @Inject constructor(
                 if (wasPlaying) {
                     playBook(book, newIndex, 0)
                 } else {
-                    ttsManager.stop()
+                    ttsManager.stopBook(book.id)
                 }
             }
             is ReaderUiAction.OnJumpTo -> {
@@ -285,7 +290,7 @@ class ReaderViewModel @Inject constructor(
                 if (playing) {
                     playBook(book, action.chapterIndex, action.sentenceIndex)
                 } else {
-                    ttsManager.stop()
+                    ttsManager.stopBook(book.id)
                     saveProgress(book.id, action.chapterIndex, action.sentenceIndex)
                     loadBook(book.id, action.chapterIndex, action.sentenceIndex)
                 }
@@ -386,39 +391,19 @@ class ReaderViewModel @Inject constructor(
                     _uiState.update { it.copy(markingSentenceIndex = null) }
                 }
             }
-            ReaderUiAction.OnPreviousSentence -> {
-                val newIndex = (_uiState.value.currentSentenceIndex - 1).coerceAtLeast(0)
-                _uiState.update { it.copy(currentSentenceIndex = newIndex) }
-                val state = _uiState.value
-                state.book?.let { saveProgress(it.id, state.currentChapterIndex, newIndex) }
-                if (state.isTtsPlaying && state.book != null) {
-                    ttsManager.seekToSentence(newIndex)
-                }
-            }
-            ReaderUiAction.OnNextSentence -> {
-                val newIndex = (_uiState.value.currentSentenceIndex + 1).coerceAtMost(maxOf(0, sentences.size - 1))
-                _uiState.update { it.copy(currentSentenceIndex = newIndex) }
-                val state = _uiState.value
-                state.book?.let { saveProgress(it.id, state.currentChapterIndex, newIndex) }
-                if (state.isTtsPlaying && state.book != null) {
-                    ttsManager.seekToSentence(newIndex)
-                }
-            }
+            ReaderUiAction.OnPreviousSentence -> skip({ it.skip(-1) }) { it - 1 }
+            ReaderUiAction.OnNextSentence -> skip({ it.skip(+1) }) { it + 1 }
             is ReaderUiAction.OnSeekToSentence -> {
                 val newIndex = action.sentenceIndex.coerceIn(0, (sentences.size - 1).coerceAtLeast(0))
                 _uiState.update { it.copy(currentSentenceIndex = newIndex) }
                 val state = _uiState.value
                 state.book?.let { saveProgress(it.id, state.currentChapterIndex, newIndex) }
-                if (state.isTtsPlaying && state.book != null) {
+                if (ownsPlayback()) {
                     ttsManager.seekToSentence(newIndex)
                 }
             }
-            ReaderUiAction.OnSkipBack -> {
-                seekBySeconds(-SKIP_SECONDS, sentences)
-            }
-            ReaderUiAction.OnSkipForward -> {
-                seekBySeconds(SKIP_SECONDS, sentences)
-            }
+            ReaderUiAction.OnSkipBack -> skipSeconds(-SKIP_SECONDS)
+            ReaderUiAction.OnSkipForward -> skipSeconds(SKIP_SECONDS)
             is ReaderUiAction.OnSleepTimer -> {
                 ttsManager.setSleepTimer(action.minutes)
             }
@@ -442,20 +427,35 @@ class ReaderViewModel @Inject constructor(
         )
     }
 
+    /** Whether the player is holding this book: speaking, getting ready, paused or at its end. */
+    private fun ownsPlayback(): Boolean {
+        val playing = ttsManager.state.value.nowPlaying ?: return false
+        return playing.bookId == _uiState.value.book?.id
+    }
+
     /**
-     * Skips by listening time rather than by a fixed sentence count. Sentences run anywhere from three
-     * to sixty words, so "back 3 sentences" moved an unpredictable distance; walking the word counts
-     * at the current speech rate lands close to the ±15s a listener expects.
+     * While the player holds this book it does the moving, chapter ends included, and this screen
+     * follows it. Otherwise only the place on the page moves, for Play to start from.
      */
-    private fun seekBySeconds(deltaSeconds: Int, sentences: List<String>) {
-        if (sentences.isEmpty()) return
+    private fun skip(inPlayer: (TtsManager) -> Unit, onPage: (Int) -> Int) {
+        if (ownsPlayback()) return inPlayer(ttsManager)
         val state = _uiState.value
-        val newIndex = sentenceAfterSeconds(sentences, state.currentSentenceIndex, deltaSeconds, state.ttsRate)
-        _uiState.update { it.copy(currentSentenceIndex = newIndex) }
-        state.book?.let { saveProgress(it.id, state.currentChapterIndex, newIndex) }
-        if (state.isTtsPlaying && state.book != null) {
-            ttsManager.seekToSentence(newIndex)
+        val book = state.book ?: return
+        if (sentences.isEmpty()) return
+        val target = onPage(state.currentSentenceIndex)
+        if (target > sentences.lastIndex && state.currentChapterIndex < book.chapters.lastIndex) {
+            handleAction(ReaderUiAction.OnChangeChapter(state.currentChapterIndex + 1))
+            return
         }
+        val index = target.coerceIn(0, sentences.lastIndex)
+        _uiState.update { it.copy(currentSentenceIndex = index) }
+        saveProgress(book.id, state.currentChapterIndex, index)
+    }
+
+    /** Sentences run from three to sixty words, so this counts words at the current speed. */
+    private fun skipSeconds(deltaSeconds: Int) = skip({ it.skipSeconds(deltaSeconds) }) { current ->
+        val target = sentenceAfterSeconds(sentences, current, deltaSeconds, _uiState.value.ttsRate)
+        if (target != current) target else current + deltaSeconds.sign
     }
 
     private fun saveProgress(bookId: String, chapterIndex: Int, sentenceIndex: Int) {

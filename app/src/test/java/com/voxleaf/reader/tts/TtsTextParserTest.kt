@@ -1,6 +1,7 @@
 package com.voxleaf.reader.tts
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TtsTextParserTest {
@@ -39,6 +40,20 @@ class TtsTextParserTest {
         val sentences = TtsTextParser.sentences(text, splitDialogue = true)
         assertEquals(listOf("“I cannot bear it.”", "She wept.", "“Go!” he said", "“Why?”", "“Because.”"), sentences)
         assertEquals(listOf(" ", "\n\n", "\n\n", "\n\n", " "), TtsTextParser.separators(text, sentences))
+    }
+
+    /** A 400-character opening sentence meant half a minute of speech had to be made before any was heard. */
+    @Test
+    fun `a long opening is handed over in short pieces that lose nothing`() {
+        val long = "It was, as far as anyone in the village could remember, the coldest morning of the year, " +
+            "and the river had frozen from one bank to the other in a single night without a sound"
+        val pieces = TtsTextParser.pieces(listOf(long, "Short one."))
+        assertTrue(pieces.first().second.length in 20..60)
+        assertEquals(long, pieces.filter { it.first == 0 }.joinToString(" ") { it.second })
+        assertEquals(1 to "Short one.", pieces.last())
+        assertEquals("Commas come first", ',', pieces.first().second.last())
+        val unbroken = "x".repeat(450)
+        assertEquals(unbroken, TtsTextParser.pieces(listOf(unbroken)).joinToString("") { it.second })
     }
 
     @Test

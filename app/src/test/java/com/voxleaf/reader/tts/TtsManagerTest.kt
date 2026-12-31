@@ -1,12 +1,16 @@
 package com.voxleaf.reader.tts
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.voxleaf.reader.data.local.datastore.AppSettingsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -20,8 +24,11 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowMediaPlayer
 import java.io.File
+import java.time.Duration
 
 /**
  * Covers [TtsManager]'s decision-making: engine selection, fallback, queueing, and the estimated
@@ -279,6 +286,150 @@ class TtsManagerTest {
         assertNull(manager.state.value.sleepTimerMinutes)
     }
 
+    /** Lets the fake phone play: every file lasts 200 ms, and both clocks move together. */
+    private fun TestScope.listen(ms: Long = 5_000) {
+        repeat((ms / 50).toInt()) {
+            advanceTimeBy(50)
+            runCurrent()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+        }
+    }
+
+    private fun playableAudio() = ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(200, 5) }
+
+    private fun TtsState.isLoading() = isPreparing && !isSpeaking
+
+    /** The endless loading a reader met: one line the voice cannot say used to kill the queue for good. */
+    @Test
+    fun `a line with nothing to say is passed over`() = runTest(dispatcher) {
+        playableAudio()
+        val manager = manager()
+        manager.speakChapters(listOf(chapter(0, "First one. * * *. Last one. —")), startChapterIndex = 0)
+        listen()
+
+        assertTrue(manager.state.value.isFinished)
+        assertFalse(manager.state.value.isLoading())
+        assertNull(manager.state.value.errorMessage)
+        assertEquals(listOf("First one.", "Last one."), offline.spoken)
+    }
+
+    @Test
+    fun `one line the voice fails on does not stop the book`() = runTest(dispatcher) {
+        playableAudio()
+        offline.failOn = setOf("Broken one.")
+        val manager = manager()
+        manager.speakChapters(listOf(chapter(0, "First one. Broken one. Last one.")), startChapterIndex = 0)
+        listen()
+
+        assertTrue(manager.state.value.isFinished)
+        assertNull(manager.state.value.errorMessage)
+    }
+
+    @Test
+    fun `a voice that breaks half way ends in an error, not in loading`() = runTest(dispatcher) {
+        playableAudio()
+        offline.failOn = setOf("Two b.", "Three c.", "Four d.", "Five e.")
+        val manager = manager()
+        manager.speakChapters(listOf(chapter(0, "One a. Two b. Three c. Four d. Five e.")), startChapterIndex = 0)
+        listen()
+
+        assertFalse(manager.state.value.isLoading())
+        assertNotNull(manager.state.value.errorMessage)
+    }
+
+    @Test
+    fun `next goes on into the next chapter and ends quietly at the end of the book`() = runTest(dispatcher) {
+        playableAudio()
+        val manager = manager()
+        val book = listOf(chapter(0, "Only one."), chapter(1, "  "), chapter(2, "The end."), chapter(3, "* * *"))
+        manager.speakChapters(book, startChapterIndex = 0)
+        listen(100)
+
+        manager.skip(+1)
+        listen(100)
+        assertEquals(2, manager.state.value.nowPlaying?.chapterIndex)
+
+        repeat(3) { manager.skip(+1); listen(100) }
+        manager.skipSeconds(+15)
+        listen(100)
+        assertTrue(manager.state.value.isFinished)
+        assertFalse(manager.state.value.isPreparing)
+        assertFalse(manager.state.value.isSpeaking)
+
+        manager.togglePlayback()
+        listen(100)
+        assertEquals("play after the end starts over", 0, manager.state.value.nowPlaying?.chapterIndex)
+    }
+
+    @Test
+    fun `previous at the start of a chapter goes to the end of the one before`() = runTest(dispatcher) {
+        playableAudio()
+        val manager = manager()
+        manager.speakChapters(listOf(chapter(0, "One. Two."), chapter(1, "Three.")), startChapterIndex = 1)
+        listen(100)
+
+        manager.skip(-1)
+        assertEquals(0, manager.state.value.nowPlaying?.chapterIndex)
+        assertEquals(1, manager.state.value.currentSentenceIndex)
+
+        repeat(3) { manager.skip(-1) }
+        assertEquals(0, manager.state.value.currentSentenceIndex)
+        assertFalse(manager.state.value.isFinished)
+    }
+
+    @Test
+    fun `skipping while paused moves the place and stays paused`() = runTest(dispatcher) {
+        playableAudio()
+        val manager = manager()
+        manager.speakChapters(listOf(chapter(0, "One here. Two here. Three here.")), startChapterIndex = 0)
+        listen(100)
+        manager.pause()
+
+        manager.skip(+1)
+        listen(1_000)
+        assertTrue(manager.state.value.isPaused)
+        assertEquals(1, manager.state.value.currentSentenceIndex)
+
+        manager.resume()
+        listen(100)
+        assertTrue(manager.state.value.isSpeaking)
+        assertEquals(1, manager.state.value.currentSentenceIndex)
+    }
+
+    /** A deleted book went on being read, and the notification's play button could bring it back. */
+    @Test
+    fun `deleting the playing book ends it for good`() = runTest(dispatcher) {
+        playableAudio()
+        val manager = manager()
+        manager.speakChapters(listOf(chapter(0, "One. Two. Three. Four.")), startChapterIndex = 0)
+        listen(100)
+
+        manager.stopBook("another book")
+        assertTrue(manager.state.value.isSpeaking)
+
+        manager.stopBook("book")
+        val made = offline.spoken.size
+        manager.togglePlayback()
+        manager.skip(+1)
+        manager.resume()
+        listen()
+        assertNull(manager.state.value.nowPlaying)
+        assertFalse(manager.state.value.isSpeaking || manager.state.value.isPreparing || manager.state.value.isPaused)
+        assertEquals(made, offline.spoken.size)
+    }
+
+    @Test
+    fun `an unreadable end of a book does not leave the old chapter playing`() = runTest(dispatcher) {
+        playableAudio()
+        val manager = manager()
+        val book = listOf(chapter(0, "Something. More."), chapter(1, "   "))
+        manager.speakChapters(book, startChapterIndex = 0)
+        listen(100)
+
+        manager.speakChapters(book, startChapterIndex = 1)
+        assertFalse(manager.state.value.isSpeaking || manager.state.value.isPreparing)
+    }
+
     private fun chapter(index: Int, text: String) = TtsChapter(
         nowPlaying = NowPlaying("book", "Book", index, "Chapter " + (index + 1)),
         text = text
@@ -293,12 +444,15 @@ class TtsManagerTest {
         override val id: String get() = if (requiresNetwork) "edge" else "offline"
         override val displayName: String get() = "Fake engine"
         var synthesisCalls = 0
+        val spoken = mutableListOf<String>()
+        var failOn = emptySet<String>()
 
         override suspend fun listVoices(): List<EngineVoice> = voices
 
         override suspend fun synthesize(text: String, voiceId: String, speed: Float): File? {
             synthesisCalls++
-            if (failSynthesis) return null
+            if (failSynthesis || text in failOn) return null
+            spoken += text
             return File.createTempFile("fake-tts", ".wav").apply {
                 writeBytes(ByteArray(128))
                 deleteOnExit()

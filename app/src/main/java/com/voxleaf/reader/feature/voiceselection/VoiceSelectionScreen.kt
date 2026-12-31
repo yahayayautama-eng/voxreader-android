@@ -38,6 +38,7 @@ import com.voxleaf.reader.core.ui.components.PaperCard
 import com.voxleaf.reader.tts.EngineId
 import com.voxleaf.reader.tts.EngineVoice
 import com.voxleaf.reader.tts.TtsState
+import com.voxleaf.reader.tts.VoiceTimings
 import com.voxleaf.reader.ui.theme.ReaderSerif
 
 @Composable
@@ -46,6 +47,7 @@ fun VoiceSelectionScreen(
     viewModel: VoiceSelectionViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val timings by viewModel.timings.collectAsStateWithLifecycle()
     // Pro until the store says otherwise, so a paying reader never sees a lock flash past.
     val isPro by viewModel.isPro.collectAsStateWithLifecycle(initialValue = true)
     VoiceScreenContent(
@@ -54,7 +56,9 @@ fun VoiceSelectionScreen(
         onSelect = { viewModel.setVoice(it.id) },
         onSample = viewModel::playSample,
         onEngine = viewModel::setEngine,
-        onNavigateToPro = onNavigateToPro
+        onNavigateToPro = onNavigateToPro,
+        // English only and in test builds only: a phone's own numbers can't be measured anywhere else.
+        testNote = if (BuildConfig.DEBUG) timings.describe() else null
     )
 }
 
@@ -65,7 +69,8 @@ internal fun VoiceScreenContent(
     onSelect: (EngineVoice) -> Unit,
     onSample: (voiceId: String, text: String) -> Unit,
     onEngine: (EngineId) -> Unit = {},
-    onNavigateToPro: () -> Unit = {}
+    onNavigateToPro: () -> Unit = {},
+    testNote: String? = null
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val online = uiState.engineId == EngineId.EDGE
@@ -134,6 +139,13 @@ internal fun VoiceScreenContent(
                             ) { Text(stringResource(R.string.voice_play_sample)) }
                         }
                     }
+                    testNote?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (online) {
                         OutlinedTextField(
                             value = query,
@@ -168,4 +180,10 @@ internal fun VoiceScreenContent(
             }
         }
     }
+}
+
+private fun VoiceTimings.describe(): String? {
+    val start = firstSoundMs?.let { "%.1f s to the first sound".format(it / 1000f) }
+    val speed = speedFactor?.let { "speech made %.1f times as fast as it plays".format(it) }
+    return listOfNotNull(start, speed).takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = "Test build: ")
 }

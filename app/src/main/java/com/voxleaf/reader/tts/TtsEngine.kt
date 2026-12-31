@@ -26,6 +26,9 @@ interface TtsEngine {
     /** Voices this engine can speak with; may hit the network the first time for an online engine. */
     suspend fun listVoices(): List<EngineVoice>
 
+    /** Does the slow one-time work ahead of the first sentence; [load] false only unpacks files. */
+    suspend fun prepare(voiceId: String, load: Boolean) = Unit
+
     /** Null return means this sentence failed to synthesize; the caller treats that as a soft error. */
     suspend fun synthesize(text: String, voiceId: String, speed: Float): File?
 }

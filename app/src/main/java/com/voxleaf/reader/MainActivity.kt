@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
         }
         // Reconcile the cached Pro state with the store; harmless when it can't be reached.
         lifecycleScope.launch { proStore.refresh() }
+        ttsManager.prepareVoice(load = false)
         enableEdgeToEdge()
         setContent {
             // The stored preference is three-state: an explicit LIGHT/DARK choice, or SYSTEM,

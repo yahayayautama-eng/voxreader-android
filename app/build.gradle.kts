@@ -78,7 +78,7 @@ android {
   buildTypes {
     debug {
       applicationIdSuffix = ".debug"
-      versionNameSuffix = "-debug"
+      versionNameSuffix = "-test" + System.getenv("GITHUB_RUN_NUMBER").orEmpty()
     }
     release {
       isCrunchPngs = false

@@ -9,6 +9,7 @@ import com.voxleaf.reader.domain.usecase.RedetectChaptersUseCase
 import com.voxleaf.reader.domain.usecase.RedetectResult
 import com.voxleaf.reader.domain.usecase.SectionStructureUseCase
 import com.voxleaf.reader.domain.usecase.StructureResult
+import com.voxleaf.reader.tts.TtsManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +24,8 @@ class BookDetailsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val bookRepository: BookRepository,
     private val redetectChaptersUseCase: RedetectChaptersUseCase,
-    private val sectionStructureUseCase: SectionStructureUseCase
+    private val sectionStructureUseCase: SectionStructureUseCase,
+    private val ttsManager: TtsManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<BookDetailsUiState>(BookDetailsUiState.Loading)
@@ -34,6 +36,7 @@ class BookDetailsViewModel @Inject constructor(
     fun loadBook(bookId: String) {
         currentBookId = bookId
         _uiState.value = BookDetailsUiState.Loading
+        ttsManager.prepareVoice(load = true)
         viewModelScope.launch { refreshBook(bookId) }
     }
 
@@ -95,6 +98,7 @@ class BookDetailsViewModel @Inject constructor(
             BookDetailsUiAction.OnDeleteBook -> {
                 val bookId = currentBookId ?: return
                 viewModelScope.launch {
+                    ttsManager.stopBook(bookId)
                     bookRepository.removeBook(bookId)
                     val state = _uiState.value as? BookDetailsUiState.Success ?: return@launch
                     _uiState.value = state.copy(isDeleted = true)

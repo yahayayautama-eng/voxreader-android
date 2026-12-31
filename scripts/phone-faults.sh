@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# The three faults found on a real phone: a slow start, a deleted book that is still read, and a
+# player that loads for ever at the end of a book. Prints times; fails if a fault is there.
+# An emulator translates the voice engine's phone code, so its times only compare one build with another.
+set -uo pipefail
+APK=$1
+APP=com.tendercrafthq.voxreader.debug
+. "$(dirname "$0")/phone-lib.sh"
+
+# Taps $1 and prints how long until the voice is heard.
+time_to_sound() {
+  local from=$(now)
+  # The tap itself waits 3 s for the screen to settle; the clock runs through it.
+  tap "$1" >/dev/null &
+  until [ "$(player)" = PLAYING ]; do
+    if [ $(($(now) - from)) -gt 240000 ]; then echo "$2: no sound in 240 s"; touch phone/missing; wait; return; fi
+  done
+  echo "$2: $(($(now) - from)) ms"
+  wait
+}
+
+adb install -g "$APK" || exit 1
+adb logcat -c
+adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" | grep TotalTime
+sleep 15
+add_text "It was the coldest morning that anyone in the village could remember and the river had frozen from one bank to the other in a single night, so the old ferryman walked across it with his lantern before the sun was up. He did not look back. Nobody saw him go."
+shot 1-book
+
+echo "--- slow start"
+time_to_sound "Start listening" "first start after opening the app"
+shot 2-speaking
+for i in 1 2; do
+  adb shell cmd media_session dispatch stop; sleep 2
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+  time_to_sound "Start listening" "later start $i"
+done
+
+echo "--- deleted while it is read"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tap "Delete"; tap "Remove"; sleep 2
+S=$(player); echo "player after the delete: $S"
+case $S in PLAYING|BUFFERING|PAUSED) fail "the deleted book is still held by the player" ;; esac
+shot 3-deleted
+adb shell cmd media_session dispatch play; sleep 5
+S=$(player); echo "after pressing play on a headset: $S"
+case $S in PLAYING|BUFFERING) fail "the deleted book came back" ;; esac
+adb shell dumpsys notification --noredact | grep -c "pkg=$APP" | sed 's/^/notifications left: /'
+
+echo "--- end of a book"
+adb shell am force-stop "$APP"; sleep 1
+adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" >/dev/null; sleep 12
+add_text "This one is short. * * *"
+tap "Start listening"
+from=$(now)
+until [ "$(player)" = PLAYING ]; do [ $(($(now) - from)) -gt 240000 ] && break; done
+sleep 25; S=$(player); echo "after the last words: $S"
+[ "$S" = BUFFERING ] && fail "loading for ever after the last words"
+shot 4-end
+for i in 1 2 3; do tap "Next sentence" || true; done
+sleep 25; S=$(player); echo "after Next at the end: $S"
+[ "$S" = BUFFERING ] && fail "Next at the end of the book loads for ever"
+shot 5-next-at-end
+
+adb logcat -d > phone/logcat.txt
+grep -E "FATAL EXCEPTION|First sound|SherpaTts|TtsManager" phone/logcat.txt | tail -30
+grep -q "FATAL EXCEPTION" phone/logcat.txt && fail "the app crashed"
+if [ -e phone/missing ]; then exit 1; fi
+echo "None of the three faults is there."

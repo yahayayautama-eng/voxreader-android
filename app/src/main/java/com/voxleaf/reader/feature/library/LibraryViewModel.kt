@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.voxleaf.reader.R
 import com.voxleaf.reader.domain.repository.Book
 import com.voxleaf.reader.domain.repository.BookRepository
+import com.voxleaf.reader.tts.TtsManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -23,7 +24,8 @@ import javax.inject.Inject
 class LibraryViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val bookRepository: BookRepository,
-    private val savedStateHandle: SavedStateHandle
+    private val savedStateHandle: SavedStateHandle,
+    private val ttsManager: TtsManager
 ) : ViewModel() {
 
     private val _selectedFilter = MutableStateFlow(LibraryFilter.ALL)
@@ -226,6 +228,7 @@ class LibraryViewModel @Inject constructor(
             var remainingIds = selectedBookIds.value.toSet()
             deletionIds.forEach { bookId ->
                 try {
+                    ttsManager.stopBook(bookId)
                     bookRepository.removeBook(bookId)
                     remainingIds = remainingIds - bookId
                     savedStateHandle[SELECTED_BOOK_IDS_KEY] = ArrayList(remainingIds.sorted())

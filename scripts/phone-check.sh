@@ -4,27 +4,7 @@
 set -uo pipefail
 APK=$1
 APP=com.tendercrafthq.voxreader.debug
-mkdir -p phone
-shot() { adb exec-out screencap -p > "phone/$1.png"; }
-# Taps the first thing on screen whose text or description is exactly $1.
-tap() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb pull -q /sdcard/ui.xml phone/ui.xml >/dev/null 2>&1
-  local at
-  at=$(python3 - "$1" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-for n in ET.parse('phone/ui.xml').iter('node'):
-    if sys.argv[1] in (n.get('text'), n.get('content-desc')):
-        a, b, c, d = map(int, re.findall(r'\d+', n.get('bounds')))
-        print((a + c) // 2, (b + d) // 2)
-        break
-PY
-)
-  if [ -z "$at" ]; then echo "NOT FOUND: $1"; touch phone/missing; return 1; fi
-  echo "tap $1 at $at"
-  adb shell input tap $at
-  sleep 3
-}
+. "$(dirname "$0")/phone-lib.sh"
 adb install -g "$APK" || exit 1
 adb logcat -c
 adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity"

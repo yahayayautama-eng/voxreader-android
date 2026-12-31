@@ -149,6 +149,38 @@ class ReaderViewModelTest {
     }
 
     @Test
+    fun `the player does the skipping while it holds this book, even when paused or getting ready`() = runTest(testDispatcher) {
+        every { appSettingsManager.autoPlayFlow } returns MutableStateFlow(false)
+        val viewModel = openBook(listen = false)
+        testDispatcher.scheduler.advanceUntilIdle()
+        val playing = com.voxleaf.reader.tts.NowPlaying("1", "Title", 0, "Chapter 1")
+        listOf(
+            TtsState(isPreparing = true, nowPlaying = playing),
+            TtsState(isPaused = true, nowPlaying = playing)
+        ).forEach { ttsStateFlow.value = it; viewModel.handleAction(ReaderUiAction.OnNextSentence) }
+        verify(exactly = 2) { ttsManager.skip(+1) }
+    }
+
+    @Test
+    fun `next past the end of a chapter turns to the next one, and stays put at the end of the book`() = runTest(testDispatcher) {
+        every { appSettingsManager.autoPlayFlow } returns MutableStateFlow(false)
+        coEvery { bookRepository.getBookById("1") } returns Book(
+            "1", "Title", "Author",
+            chapters = listOf(Chapter(1, "One", "Only."), Chapter(2, "Two", "Last."))
+        )
+        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, listeningTracker, mockk(relaxed = true))
+        viewModel.loadBook("1")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.handleAction(ReaderUiAction.OnNextSentence)
+        assertEquals(1, viewModel.uiState.value.currentChapterIndex)
+        repeat(3) { viewModel.handleAction(ReaderUiAction.OnSkipForward) }
+        assertEquals(1, viewModel.uiState.value.currentChapterIndex)
+        assertEquals(0, viewModel.uiState.value.currentSentenceIndex)
+        verify(exactly = 0) { ttsManager.speakChapters(any(), any(), any()) }
+    }
+
+    @Test
     fun `play action streams immediately`() = runTest(testDispatcher) {
         val chapter = Chapter(1, "Chapter 1", "First sentence. Second sentence.", 1)
         coEvery { bookRepository.getBookById("1") } returns Book("1", "Title", "Author", chapters = listOf(chapter))

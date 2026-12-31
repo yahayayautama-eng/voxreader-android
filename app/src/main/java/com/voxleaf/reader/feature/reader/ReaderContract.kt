@@ -27,6 +27,8 @@ data class ReaderUiState(
     val isTtsPlaying: Boolean = false,
     val isTtsPaused: Boolean = false,
     val isTtsPreparing: Boolean = false,
+    /** The whole book has been read, so there is nothing to skip forward to and Play starts over. */
+    val isFinished: Boolean = false,
     val isAudiobookConverting: Boolean = false,
     val currentSentenceIndex: Int = 0,
     val ttsRate: Float = 1.0f,

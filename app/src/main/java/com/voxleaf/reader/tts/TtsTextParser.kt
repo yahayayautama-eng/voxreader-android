@@ -64,6 +64,42 @@ object TtsTextParser {
     private val AFTER_QUOTE = Regex("(?<=[.!?][”’\"])\\s+(?=[“‘\"]?\\p{Lu})")
     private const val MAX_WRAPPED_LINE = 120
 
+    /** False for a line of asterisks, a lone bullet and the like, which no voice can say. */
+    fun isSpeakable(text: String): Boolean = text.any(Char::isLetterOrDigit)
+
+    /**
+     * Cuts [sentences] into the pieces handed to the voice, each with the index of its sentence.
+     *
+     * No piece is heard before all of it has been made, so the first one is short and each later one
+     * may be longer: while one plays, the next, somewhat longer one gets made. Cuts fall at a comma or
+     * the like where there is one.
+     */
+    fun pieces(sentences: List<String>): List<Pair<Int, String>> {
+        val result = mutableListOf<Pair<Int, String>>()
+        sentences.forEachIndexed { index, sentence ->
+            var rest = sentence
+            while (true) {
+                val limit = PIECE_LIMITS.getOrElse(result.size) { PIECE_LIMITS.last() }
+                if (rest.length <= limit) break
+                val cut = cutPoint(rest, limit)
+                result += index to rest.substring(0, cut).trim()
+                rest = rest.substring(cut).trim()
+            }
+            if (rest.isNotEmpty()) result += index to rest
+        }
+        return result
+    }
+
+    private fun cutPoint(text: String, limit: Int): Int {
+        val clause = CLAUSE_END.findAll(text.take(limit)).map { it.range.last + 1 }.lastOrNull { it >= MIN_PIECE }
+        if (clause != null) return clause
+        return text.lastIndexOf(' ', limit).takeIf { it >= MIN_PIECE } ?: limit
+    }
+
+    private val PIECE_LIMITS = listOf(60, 90, 140, 200)
+    private const val MIN_PIECE = 20
+    private val CLAUSE_END = Regex("[,;:)–—](?= )|[，、；：]")
+
     private fun splitLongSentence(sentence: String): List<String> {
         val normalized = sentence.replace(Regex("\\s+"), " ").trim()
         if (normalized.length <= MAX_TTS_CHARS) return listOf(normalized)

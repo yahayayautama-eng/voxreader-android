@@ -72,6 +72,11 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # Draft releases, which only the repository's owner sees, are invisible to a read-only token.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -81,17 +86,43 @@ jobs:
           cache: gradle
       - name: Fetch the natural voices
         run: bash scripts/fetch-kokoro.sh en
+      # Android only installs over an app signed with the same key, and every runner makes its own.
+      # This key signs test builds and nothing else; it is kept on the draft release, not in git.
+      - name: Use one key for every test app
+        run: |
+          mkdir -p ~/.android
+          if ! gh release download vox-reader-test -R "$GITHUB_REPOSITORY" -p test-app.keystore -O ~/.android/debug.keystore; then
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Vox Reader test"
+            cp ~/.android/debug.keystore test-app.keystore
+            gh release upload vox-reader-test test-app.keystore -R "$GITHUB_REPOSITORY"
+          fi
       - name: Build the test app
         run: bash ./gradlew --no-configuration-cache :app:assembleGoogleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: test-app
           path: app/build/outputs/apk/google/debug/*.apk
+      - name: Put the test app on the draft release
+        run: |
+          cp app/build/outputs/apk/google/debug/*.apk Vox-Reader-test-new.apk
+          sha256sum Vox-Reader-test-new.apk
+          gh release upload vox-reader-test Vox-Reader-test-new.apk -R "$GITHUB_REPOSITORY" --clobber
 
   phone:
     needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The first test app had the faults, so it shows the check can find them, and gives the
+        # "before" times.
+        check: [walk, faults, faults-before]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -110,7 +141,13 @@ jobs:
           export PATH=$SDK/platform-tools:$PATH
           $SDK/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
           timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
-          bash scripts/phone-check.sh apk/*.apk
+          case ${{ matrix.check }} in
+            walk) bash scripts/phone-check.sh apk/*.apk ;;
+            faults) bash scripts/phone-faults.sh apk/*.apk ;;
+            faults-before)
+              gh release download vox-reader-test -R "$GITHUB_REPOSITORY" -p Vox-Reader-test.apk -D old
+              bash scripts/phone-faults.sh old/Vox-Reader-test.apk || echo "The first test app has these faults, as expected." ;;
+          esac
       - name: Pictures as text
         if: always()
         run: |
