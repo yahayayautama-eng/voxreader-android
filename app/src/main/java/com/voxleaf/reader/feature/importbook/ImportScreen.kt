@@ -115,6 +115,20 @@ fun ImportScreen(
         uri?.let(viewModel::importBook)
     }
 
+    fun chooseDocument() = fileLauncher.launch(
+        arrayOf(
+            "text/plain",
+            "application/epub+zip",
+            "application/pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/zip",
+            "application/x-mobipocket-ebook",
+            "application/vnd.amazon.ebook",
+            "application/x-fictionbook+xml",
+            "application/octet-stream"
+        )
+    )
+
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         scope.launch { viewModel.completeCapture(success) }
     }
@@ -179,20 +193,7 @@ fun ImportScreen(
                     is ImportState.Idle, is ImportState.Success -> {
                         if (capturedPages.isEmpty()) {
                             Button(
-                                onClick = {
-                                    fileLauncher.launch(
-                                        arrayOf(
-                                            "text/plain",
-                                            "application/epub+zip",
-                                            "application/pdf",
-                                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                            "application/zip",
-                                            "application/x-mobipocket-ebook",
-                                            "application/vnd.amazon.ebook",
-                                            "application/octet-stream"
-                                        )
-                                    )
-                                },
+                                onClick = ::chooseDocument,
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                                 modifier = Modifier.fillMaxWidth().testTag("import_file_button")
                             ) {
@@ -342,7 +343,12 @@ fun ImportScreen(
                         ) {
                             Text(stringResource(R.string.import_retry))
                         }
-                        if (capturedPages.isNotEmpty()) {
+                        // A damaged file fails again however often it is retried.
+                        if (capturedPages.isEmpty()) {
+                            OutlinedButton(onClick = ::chooseDocument, modifier = Modifier.testTag("import_another_button")) {
+                                Text(stringResource(R.string.import_choose_document))
+                            }
+                        } else {
                             TextButton(onClick = { scope.launch { viewModel.cancelScan() } }) {
                                 Text(stringResource(R.string.scan_cancel))
                             }

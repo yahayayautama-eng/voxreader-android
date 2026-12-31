@@ -186,5 +186,7 @@ jobs:
         if: always()
         run: |
           echo "SCREENS-BEGIN"
+          python3 -m pip -q install pillow >/dev/null 2>&1 || true
+          python3 -c "import glob; from PIL import Image; [Image.open(f).convert('RGB').resize((540,1200)).quantize(64).save(f) for f in glob.glob('phone/*.png')]" || true
           tar -cz phone/*.png phone/*.wav | base64 -w 4000 || true
           echo "SCREENS-END"

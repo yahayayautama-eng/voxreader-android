@@ -41,15 +41,19 @@ def pdf(name, text):
     open('phone/files/' + name, 'w').write(out)
 pdf('good.pdf', 'A short page in a real PDF file.')
 PY
-adb push phone/files /sdcard/Download/vox >/dev/null
+for f in phone/files/*; do adb push "$f" /sdcard/Download/ >/dev/null; done
+adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1
 adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" | grep TotalTime; sleep 12
 
 shown() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml phone/ui.xml >/dev/null 2>&1; grep -q "$1" phone/ui.xml; }
-open_file() { # name, type: what the app says at the end
-  adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1
-  local id=$(adb shell "content query --uri content://media/external_primary/file --projection _id --where \"_display_name='$1'\"" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
-  [ -z "$id" ] && { echo "$1: not indexed by the phone"; return; }
-  adb shell am start -W -a android.intent.action.VIEW -d "content://media/external_primary/file/$id" -t "$2" -f 1 -n "$APP/com.voxleaf.reader.MainActivity" >/dev/null
+# Picks a file in the phone's own file picker, as a person does, and says what the app makes of it.
+open_file() {
+  if shown 'text="Import a document"'; then tap "Import a document"; else tap "Import book"; fi
+  tap "Choose a document"
+  local i
+  for i in 1 2 3 4 5; do shown "text=\"$1\"" && break; sleep 2; done
+  if ! shown "text=\"$1\""; then echo "$1: not shown by the picker"; shot "picker-$1"; fail "could not pick $1"; return; fi
+  tap "$1" >/dev/null
   local from=$(now)
   while [ $(($(now) - from)) -lt 90000 ]; do
     if shown "Start listening"; then echo "$1: opened as a book after $(($(now) - from)) ms"; return; fi
@@ -59,9 +63,9 @@ open_file() { # name, type: what the app says at the end
   echo "$1: neither opened nor refused in 90 s"; shot "stuck-$1"; fail "$1 got stuck"
 }
 echo "--- files"
-for f in "good.txt text/plain" "good.pdf application/pdf" "good.docx application/vnd.openxmlformats-officedocument.wordprocessingml.document" \
-  "bad.pdf application/pdf" "bad.epub application/epub+zip" "empty.txt text/plain" "long.txt text/plain" "good.epub application/epub+zip"; do
+for f in good.txt good.pdf good.docx bad.pdf bad.epub empty.txt long.txt good.epub; do
   open_file $f
+  case $f in bad*) shown "Choose a document" || fail "no way to choose another file after $f" ;; esac
   adb shell am force-stop "$APP"; sleep 1
   adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" >/dev/null; sleep 6
 done
