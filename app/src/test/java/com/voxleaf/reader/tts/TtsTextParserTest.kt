@@ -24,4 +24,20 @@ class TtsTextParserTest {
         assertEquals(" ", TtsTextParser.separatorAfter("He said “go.”"))
         assertEquals(" ", TtsTextParser.separatorAfter("One."))
     }
+
+    @Test
+    fun `a blank line in the chapter becomes a paragraph break on the page`() {
+        val text = "One. Two\nstill two.\n\nThree."
+        val sentences = TtsTextParser.sentences(text)
+        assertEquals(listOf("One.", "Two still two.", "Three."), sentences)
+        assertEquals(listOf(" ", "\n\n", " "), TtsTextParser.separators(text, sentences))
+    }
+
+    @Test
+    fun `lone line breaks count only in text that is not wrapped to a width`() {
+        val wrapped = "One.\nTwo."
+        assertEquals(" ", TtsTextParser.separators(wrapped, TtsTextParser.sentences(wrapped)).first())
+        val long = "A ${"very ".repeat(30)}long line.\nTwo."
+        assertEquals("\n\n", TtsTextParser.separators(long, TtsTextParser.sentences(long)).first())
+    }
 }

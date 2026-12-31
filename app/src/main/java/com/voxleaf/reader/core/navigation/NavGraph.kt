@@ -23,6 +23,7 @@ import com.voxleaf.reader.feature.bookdetails.BookDetailsScreen
 import com.voxleaf.reader.feature.bookmarks.BookmarksScreen
 import com.voxleaf.reader.feature.importbook.ImportScreen
 import com.voxleaf.reader.feature.library.LibraryScreen
+import com.voxleaf.reader.feature.pro.ProScreen
 import com.voxleaf.reader.feature.reader.ReaderScreen
 import com.voxleaf.reader.feature.search.SearchScreen
 import com.voxleaf.reader.feature.settings.SettingsScreen
@@ -39,7 +40,8 @@ fun VoxLeafNavGraph(
     navController: NavHostController = rememberNavController(),
     startDestination: Screen = Screen.Splash,
     incomingDocumentUris: List<String> = emptyList(),
-    onIncomingDocumentsConsumed: () -> Unit = {}
+    onIncomingDocumentsConsumed: () -> Unit = {},
+    onPasteText: (uri: String) -> Unit = {}
 ) {
     // Hosts the spine -> cover container transform; the scope has to outlive both destinations.
     SharedTransitionLayout {
@@ -77,7 +79,14 @@ fun VoxLeafNavGraph(
                     },
                     onNavigateToImport = {
                         navController.navigate(Screen.Import)
-                    }
+                    },
+                    onNavigateToReader = { bookId ->
+                        navController.navigate(Screen.Reader(bookId))
+                    },
+                    onNavigateToSearch = {
+                        navController.navigate(Screen.Search)
+                    },
+                    onPasteText = onPasteText
                 )
             }
             composable<Screen.Import> {
@@ -121,11 +130,19 @@ fun VoxLeafNavGraph(
                     bookId = reader.bookId,
                     bookmarkChapterIndex = reader.chapterIndex,
                     bookmarkSentenceIndex = reader.sentenceIndex,
-                    onNavigateBack = { navController.navigateUp() }
+                    onNavigateBack = { navController.navigateUp() },
+                    onNavigateToPro = { navController.navigate(Screen.Pro) }
                 )
             }
-            composable<Screen.VoiceSelection> {
-                VoiceSelectionScreen()
+            composable<Screen.VoiceSelection>(
+                enterTransition = { fadeThroughEnter() },
+                popEnterTransition = { fadeThroughEnter() },
+                exitTransition = { fadeThroughExit() }
+            ) {
+                VoiceSelectionScreen(onNavigateToPro = { navController.navigate(Screen.Pro) })
+            }
+            composable<Screen.Pro> {
+                ProScreen()
             }
             composable<Screen.Bookmarks>(
                 enterTransition = { fadeThroughEnter() },
@@ -159,7 +176,8 @@ fun VoxLeafNavGraph(
                 SettingsScreen(
                     onNavigateToVoiceSelection = { navController.navigate(Screen.VoiceSelection) },
                     onNavigateToAbout = { navController.navigate(Screen.About) },
-                    onNavigateToStats = { navController.navigate(Screen.Stats) }
+                    onNavigateToStats = { navController.navigate(Screen.Stats) },
+                    onNavigateToPro = { navController.navigate(Screen.Pro) }
                 )
             }
             composable<Screen.Stats> {

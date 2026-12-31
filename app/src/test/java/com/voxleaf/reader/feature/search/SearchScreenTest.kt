@@ -38,7 +38,6 @@ class SearchScreenTest {
         )
 
         composeRule.onNodeWithTag("search_screen_input").assertIsDisplayed()
-        composeRule.onNodeWithText("Search library").assertIsDisplayed()
         composeRule.onNodeWithText(
             "Searches title, author, description, and genre metadata. Book text and pages are not searched."
         ).assertIsDisplayed()

@@ -1,9 +1,15 @@
 package com.voxleaf.reader.core.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.voxleaf.reader.core.ui.components.VoxIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -17,14 +23,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.voxleaf.reader.ui.theme.AzureContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,7 +31,6 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -43,16 +40,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,8 +70,11 @@ fun VoxLeafApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val currentRoute = currentDestination?.route
-    val sharedUris by (incomingDocumentUris ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) })
+    val openedUris by (incomingDocumentUris ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) })
         .collectAsState()
+    // Pasted text joins the same import path as a document opened from another app.
+    var pastedUris by remember { mutableStateOf(emptyList<String>()) }
+    val sharedUris = openedUris + pastedUris
 
     LaunchedEffect(sharedUris) {
         if (sharedUris.isNotEmpty()) {
@@ -89,12 +84,12 @@ fun VoxLeafApp(
 
     val isTopLevelDestination = currentRoute?.contains(Screen.Library::class.qualifiedName!!) == true ||
             currentRoute?.contains(Screen.Bookmarks::class.qualifiedName!!) == true ||
-            currentRoute?.contains(Screen.Search::class.qualifiedName!!) == true ||
+            currentRoute?.contains(Screen.VoiceSelection::class.qualifiedName!!) == true ||
             currentRoute?.contains(Screen.Settings::class.qualifiedName!!) == true
 
     val isReaderScreen = currentRoute?.contains(Screen.Reader::class.qualifiedName!!) == true
 
-    // Top-level screens carry their own wordmark-style headings; a title bar would just repeat them.
+    // The tabs share one slim brand bar and carry their own page titles below it.
     val showTopBar = currentRoute?.contains(Screen.Splash::class.qualifiedName!!) != true &&
             !isReaderScreen &&
             !isTopLevelDestination
@@ -113,23 +108,24 @@ fun VoxLeafApp(
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 topBar = {
-                    if (showTopBar) {
+                    if (isTopLevelDestination) {
+                        BrandBar()
+                    } else if (showTopBar) {
                         TopAppBar(
                             title = {
                                 Text(
                                     text = getTitleForRoute(currentRoute),
+                                    style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             },
                             navigationIcon = {
-                                if (!isTopLevelDestination) {
-                                    IconButton(onClick = { navController.navigateUp() }) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                            contentDescription = stringResource(R.string.ui_navigate_up)
-                                        )
-                                    }
+                                IconButton(onClick = { navController.navigateUp() }) {
+                                    Icon(
+                                        imageVector = VoxIcons.Back,
+                                        contentDescription = stringResource(R.string.ui_navigate_up)
+                                    )
                                 }
                             }
                         )
@@ -152,7 +148,6 @@ fun VoxLeafApp(
                             }
                         }
                         if (isTopLevelDestination && navigationChrome == NavigationChrome.BOTTOM_BAR) {
-                            Spacer(modifier = androidx.compose.ui.Modifier.height(4.dp))
                             VoxLeafBottomBar(navController = navController, currentRoute = currentRoute)
                         }
                     }
@@ -163,7 +158,11 @@ fun VoxLeafApp(
                     navController = navController,
                     modifier = Modifier.padding(innerPadding),
                     incomingDocumentUris = sharedUris,
-                    onIncomingDocumentsConsumed = onIncomingDocumentsConsumed
+                    onIncomingDocumentsConsumed = {
+                        pastedUris = emptyList()
+                        onIncomingDocumentsConsumed()
+                    },
+                    onPasteText = { uri -> pastedUris = listOf(uri) }
                 )
             }
         }
@@ -180,7 +179,7 @@ internal fun NavHostController.navigateToTab(screen: Screen) = navigate(screen) 
 private fun VoxLeafNavRail(navController: NavHostController, currentRoute: String?) {
     val showLabels = LocalDensity.current.fontScale < 1.8f
     NavigationRail(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.fillMaxHeight().testTag("navigation_rail")
     ) {
         Spacer(modifier = Modifier.height(12.dp))
@@ -211,7 +210,7 @@ private fun VoxLeafNavRail(navController: NavHostController, currentRoute: Strin
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.primary,
                     selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    indicatorColor = MaterialTheme.colorScheme.outlineVariant,
                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -223,92 +222,98 @@ private fun VoxLeafNavRail(navController: NavHostController, currentRoute: Strin
 private data class NavTab(val screen: Screen, val icon: ImageVector, val labelRes: Int)
 
 private fun navTabs() = listOf(
-    NavTab(Screen.Library, Icons.AutoMirrored.Outlined.LibraryBooks, R.string.title_library),
-    NavTab(Screen.Bookmarks, Icons.Outlined.BookmarkBorder, R.string.title_bookmarks),
-    NavTab(Screen.Search, Icons.Outlined.Search, R.string.title_search),
-    NavTab(Screen.Settings, Icons.Outlined.Tune, R.string.title_settings),
+    NavTab(Screen.Library, VoxIcons.Library, R.string.title_library),
+    NavTab(Screen.Bookmarks, VoxIcons.Bookmark, R.string.title_bookmarks),
+    NavTab(Screen.VoiceSelection, VoxIcons.Voice, R.string.tab_voice),
+    NavTab(Screen.Settings, VoxIcons.Settings, R.string.title_settings),
 )
 
 internal fun routeBelongsToTab(currentRoute: String?, screen: Screen): Boolean = when (screen) {
     Screen.Library -> currentRoute?.contains(Screen.Library::class.qualifiedName!!) == true ||
         currentRoute?.contains(Screen.BookDetails::class.qualifiedName!!) == true ||
-        currentRoute?.contains(Screen.Import::class.qualifiedName!!) == true
+        currentRoute?.contains(Screen.Import::class.qualifiedName!!) == true ||
+        currentRoute?.contains(Screen.Search::class.qualifiedName!!) == true
     Screen.Settings -> currentRoute?.contains(Screen.Settings::class.qualifiedName!!) == true ||
         currentRoute?.contains(Screen.Stats::class.qualifiedName!!) == true ||
         currentRoute?.contains(Screen.About::class.qualifiedName!!) == true ||
-        currentRoute?.contains(Screen.VoiceSelection::class.qualifiedName!!) == true
+        currentRoute?.contains(Screen.Pro::class.qualifiedName!!) == true
     else -> currentRoute?.contains(screen::class.qualifiedName!!) == true
 }
 
+/** The app's name on every tab, with today's remaining free listening when there is a limit. */
 @Composable
-private fun VoxLeafBottomBar(navController: NavHostController, currentRoute: String?) {
-    val tabs = navTabs()
+private fun BrandBar(viewModel: ListeningAllowanceViewModel = hiltViewModel()) {
+    val minutesLeft by viewModel.minutesLeft.collectAsStateWithLifecycle()
+    BrandBarContent(minutesLeft)
+}
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        tonalElevation = 6.dp,
-        shadowElevation = 12.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("bottom_navigation")
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-            )
-    ) {
+@Composable
+internal fun BrandBarContent(minutesLeft: Int?) {
+    Column(modifier = Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp)
         ) {
-            tabs.forEach { tab ->
-                val selected = currentRoute?.contains(tab.screen::class.qualifiedName!!) == true
-                val activeColor = MaterialTheme.colorScheme.primary
-                val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            Icon(
+                VoxIcons.Book,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f)
+            )
+            minutesLeft?.let {
+                Text(
+                    stringResource(R.string.time_left_today, it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
 
+@Composable
+private fun VoxLeafBottomBar(navController: NavHostController, currentRoute: String?) =
+    BottomTabs(currentRoute) { navController.navigateToTab(it) }
+
+@Composable
+internal fun BottomTabs(currentRoute: String?, onSelect: (Screen) -> Unit) {
+    Column(
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .testTag("bottom_navigation")
+    ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+            navTabs().forEach { tab ->
+                val selected = routeBelongsToTab(currentRoute, tab.screen)
+                val color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) AzureContainer.copy(alpha = 0.85f) else Color.Transparent)
-                        .border(
-                            width = if (selected) 1.dp else 0.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else Color.Transparent,
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            navController.navigate(tab.screen) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                        .semantics(mergeDescendants = true) {
-                            role = Role.Tab
-                            this.selected = selected
-                        }
-                        .padding(horizontal = 4.dp, vertical = 8.dp)
+                        .selectable(selected = selected, role = Role.Tab) { onSelect(tab.screen) }
+                        .padding(horizontal = 2.dp, vertical = 9.dp)
                 ) {
-                    Icon(
-                        tab.icon,
-                        contentDescription = null,
-                        tint = if (selected) activeColor else inactiveColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
                     Text(
                         text = stringResource(tab.labelRes),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-                        color = if (selected) MaterialTheme.colorScheme.primary else inactiveColor,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        color = color,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -330,7 +335,8 @@ fun getTitleForRoute(route: String?): String {
         route.contains(Screen.Import::class.qualifiedName!!) -> stringResource(R.string.title_import)
         route.contains(Screen.BookDetails::class.qualifiedName!!) -> stringResource(R.string.title_book_details)
         route.contains(Screen.Reader::class.qualifiedName!!) -> stringResource(R.string.title_reader)
-        route.contains(Screen.VoiceSelection::class.qualifiedName!!) -> stringResource(R.string.title_voice_selection)
+        route.contains(Screen.VoiceSelection::class.qualifiedName!!) -> stringResource(R.string.tab_voice)
+        route.contains(Screen.Pro::class.qualifiedName!!) -> stringResource(R.string.pro_title)
         route.contains(Screen.About::class.qualifiedName!!) -> stringResource(R.string.title_about)
         else -> stringResource(R.string.app_name)
     }

@@ -1,5 +1,6 @@
 package com.voxleaf.reader.feature.search
 
+import com.voxleaf.reader.core.ui.components.PaperCard
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Close
@@ -30,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,7 +43,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,7 +57,6 @@ import com.voxleaf.reader.core.ui.components.LoadingState
 import com.voxleaf.reader.core.ui.components.toDisplayTitle
 import com.voxleaf.reader.domain.repository.Book
 import com.voxleaf.reader.domain.repository.BookRepository
-import com.voxleaf.reader.ui.theme.BrandItalic
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -248,15 +245,6 @@ internal fun SearchScreenContent(
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             Text(
-                text = androidx.compose.ui.res.stringResource(R.string.title_search),
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = BrandItalic,
-                    fontStyle = FontStyle.Italic,
-                    fontWeight = FontWeight.SemiBold
-                )
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
                 text = androidx.compose.ui.res.stringResource(R.string.search_metadata_scope),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -305,7 +293,6 @@ private fun ColumnScope.SearchReadyContent(
             }
         } else null,
         singleLine = true,
-        shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth().testTag("search_screen_input")
     )
     if (uiState.availableGenres.isNotEmpty()) {
@@ -395,9 +382,7 @@ private fun ColumnScope.SearchReadyContent(
 private fun SearchResultRow(result: SearchResultItem, onClick: () -> Unit) {
     val book = result.book
     val progress = (book.searchProgress() * 100).roundToInt()
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(14.dp),
+    PaperCard(
         modifier = Modifier.fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
             .testTag("search_result_${book.id}")
@@ -407,7 +392,6 @@ private fun SearchResultRow(result: SearchResultItem, onClick: () -> Unit) {
                 title = book.title,
                 bookId = book.id,
                 coverPath = book.coverImagePath,
-                showTitle = false,
                 modifier = Modifier.size(width = 68.dp, height = 98.dp)
             )
             Spacer(modifier = Modifier.width(14.dp))

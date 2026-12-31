@@ -86,3 +86,17 @@ fun formatDuration(seconds: Int): String {
         else -> "<1m"
     }
 }
+
+/** The few numbers Settings shows: today, this week from Monday, the running streak, and everything. */
+data class ListeningTotals(val today: Int = 0, val week: Int = 0, val streak: Int = 0, val allTime: Int = 0)
+
+fun listeningTotals(days: List<ListeningDay>, today: LocalDate): ListeningTotals {
+    val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+    val summary = summarize(days, today)
+    return ListeningTotals(
+        today = days.filter { it.date == today }.sumOf { it.seconds },
+        week = days.filter { !it.date.isBefore(monday) && !it.date.isAfter(today) }.sumOf { it.seconds },
+        streak = summary.currentStreak,
+        allTime = summary.totalSeconds
+    )
+}

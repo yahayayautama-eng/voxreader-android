@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import com.voxleaf.reader.tts.SherpaTtsEngine
@@ -36,16 +35,14 @@ class AppSettingsManager @Inject constructor(
         val HIDE_RECENTS_KEY = booleanPreferencesKey("hide_content_in_recents")
         val PRIVACY_ACCEPTED_KEY = booleanPreferencesKey("privacy_accepted")
         val PRO_UNLOCKED_KEY = booleanPreferencesKey("pro_unlocked")
-        val VOICE_FAVORITES_KEY = stringSetPreferencesKey("favorite_voice_ids")
-        val VOICE_RECENTS_KEY = stringPreferencesKey("recent_voice_ids")
     }
 
     val themeFlow: Flow<String> = context.dataStore.data.map { it[THEME_KEY] ?: "SYSTEM" }
     val readerThemeFlow: Flow<String> = context.dataStore.data.map {
-        when (it[READER_THEME_KEY] ?: "NIGHT") {
+        when (it[READER_THEME_KEY] ?: "APP") {
             "DARK" -> "NIGHT"
             "IVORY" -> "LIGHT"
-            else -> it[READER_THEME_KEY] ?: "NIGHT"
+            else -> it[READER_THEME_KEY] ?: "APP"
         }
     }
     val readerFontFamilyFlow: Flow<String> = context.dataStore.data.map { it[READER_FONT_FAMILY_KEY] ?: "SERIF" }
@@ -62,11 +59,6 @@ class AppSettingsManager @Inject constructor(
     val privacyAcceptedFlow: Flow<Boolean> = context.dataStore.data.map { it[PRIVACY_ACCEPTED_KEY] ?: false }
     /** Last purchase state the store reported, kept so Pro works offline between store checks. */
     val proUnlockedFlow: Flow<Boolean> = context.dataStore.data.map { it[PRO_UNLOCKED_KEY] ?: false }
-    val favoriteVoiceIdsFlow: Flow<Set<String>> = context.dataStore.data.map { it[VOICE_FAVORITES_KEY] ?: emptySet() }
-    val recentVoiceIdsFlow: Flow<List<String>> = context.dataStore.data.map { preferences ->
-        preferences[VOICE_RECENTS_KEY].orEmpty().split('\n').filter(String::isNotBlank).take(8)
-    }
-
     suspend fun setAutoPlay(enabled: Boolean) {
         context.dataStore.edit { it[AUTO_PLAY_KEY] = enabled }
     }
@@ -85,20 +77,6 @@ class AppSettingsManager @Inject constructor(
 
     suspend fun setHideContentInRecents(enabled: Boolean) {
         context.dataStore.edit { it[HIDE_RECENTS_KEY] = enabled }
-    }
-
-    suspend fun toggleFavoriteVoice(voiceId: String) {
-        context.dataStore.edit { preferences ->
-            val current = preferences[VOICE_FAVORITES_KEY].orEmpty()
-            preferences[VOICE_FAVORITES_KEY] = if (voiceId in current) current - voiceId else current + voiceId
-        }
-    }
-
-    suspend fun markVoiceRecent(voiceId: String) {
-        context.dataStore.edit { preferences ->
-            val current = preferences[VOICE_RECENTS_KEY].orEmpty().split('\n').filter(String::isNotBlank)
-            preferences[VOICE_RECENTS_KEY] = (listOf(voiceId) + current.filterNot { it == voiceId }).take(8).joinToString("\n")
-        }
     }
 
     suspend fun setTheme(theme: String) {

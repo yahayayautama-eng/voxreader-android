@@ -8,7 +8,9 @@ data class EngineVoice(
     val id: String,
     val displayName: String,
     val locale: String,
-    val gender: String? = null
+    val gender: String? = null,
+    /** Part of the Pro unlock rather than the free set. */
+    val requiresPro: Boolean = false
 )
 
 /**

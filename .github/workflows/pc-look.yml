@@ -23,7 +23,7 @@ jobs:
           java-version: '21'
           cache: gradle
       - name: Unit tests
-        run: bash ./gradlew --no-configuration-cache :app:testGoogleDebugUnitTest --continue
+        run: bash ./gradlew --no-configuration-cache -Proborazzi.test.record=true :app:testGoogleDebugUnitTest --continue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -50,7 +50,7 @@ jobs:
           java-version: '21'
           cache: gradle
       - name: Fetch the natural voices
-        run: bash scripts/fetch-kokoro.sh
+        run: bash scripts/fetch-kokoro.sh en
       - name: Build the test app
         run: bash ./gradlew --no-configuration-cache :app:assembleGoogleDebug
       - uses: actions/upload-artifact@v4

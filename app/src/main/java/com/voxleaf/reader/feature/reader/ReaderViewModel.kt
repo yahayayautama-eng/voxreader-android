@@ -14,6 +14,9 @@ import com.voxleaf.reader.tts.ListeningTracker
 import com.voxleaf.reader.tts.NowPlaying
 import com.voxleaf.reader.tts.TtsChapter
 import com.voxleaf.reader.tts.TtsManager
+import com.voxleaf.reader.billing.ProStore
+import kotlinx.coroutines.flow.Flow
+import com.voxleaf.reader.tts.sentenceAfterSeconds
 import com.voxleaf.reader.tts.TtsTextParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -23,7 +26,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -35,8 +37,11 @@ class ReaderViewModel @Inject constructor(
     private val bookRepository: BookRepository,
     private val ttsManager: TtsManager,
     private val appSettingsManager: AppSettingsManager,
-    private val listeningTracker: ListeningTracker
+    private val listeningTracker: ListeningTracker,
+    proStore: ProStore
 ) : ViewModel() {
+
+    val isPro: Flow<Boolean> = proStore.isPro
 
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
@@ -47,6 +52,7 @@ class ReaderViewModel @Inject constructor(
 
     init {
         observeTtsState()
+        ttsManager.refreshVoices()
 
         viewModelScope.launch {
             combine(
@@ -55,7 +61,7 @@ class ReaderViewModel @Inject constructor(
                 appSettingsManager.readerFontSizeFlow,
                 appSettingsManager.readerLineSpacingFlow
             ) { theme, family, size, spacing ->
-                val parsedTheme = try { ReaderTheme.valueOf(theme) } catch (_: Exception) { ReaderTheme.NIGHT }
+                val parsedTheme = try { ReaderTheme.valueOf(theme) } catch (_: Exception) { ReaderTheme.APP }
                 val parsedFamily = try { ReaderFontFamily.valueOf(family) } catch (_: Exception) { ReaderFontFamily.SERIF }
                 _uiState.update {
                     it.copy(
@@ -85,6 +91,14 @@ class ReaderViewModel @Inject constructor(
                     // supplies; echoing the stored id back over it reintroduced the mismatch.
                     _uiState.update { it.copy(ttsRate = rate) }
                 }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            appSettingsManager.highlightSentencesFlow.collect { enabled ->
+                _uiState.update { it.copy(tintSpokenSentence = enabled) }
+            }
         }
     }
 
@@ -241,6 +255,17 @@ class ReaderViewModel @Inject constructor(
                     playBook(book, newIndex, 0)
                 } else {
                     ttsManager.stop()
+                }
+            }
+            is ReaderUiAction.OnJumpTo -> {
+                val book = _uiState.value.book ?: return
+                val playing = _uiState.value.isTtsPlaying || _uiState.value.isTtsPreparing
+                if (playing) {
+                    playBook(book, action.chapterIndex, action.sentenceIndex)
+                } else {
+                    ttsManager.stop()
+                    saveProgress(book.id, action.chapterIndex, action.sentenceIndex)
+                    loadBook(book.id, action.chapterIndex, action.sentenceIndex)
                 }
             }
             is ReaderUiAction.OnChangeTheme -> {
@@ -403,19 +428,7 @@ class ReaderViewModel @Inject constructor(
     private fun seekBySeconds(deltaSeconds: Int, sentences: List<String>) {
         if (sentences.isEmpty()) return
         val state = _uiState.value
-        val wordsPerSecond = (WORDS_PER_MINUTE * state.ttsRate) / 60f
-        var budget = kotlin.math.abs(deltaSeconds) * wordsPerSecond
-        val step = if (deltaSeconds < 0) -1 else 1
-        var index = state.currentSentenceIndex
-
-        while (budget > 0) {
-            val next = index + step
-            if (next < 0 || next > sentences.lastIndex) break
-            index = next
-            budget -= sentences[index].split(Regex("\\s+")).count { it.isNotBlank() }
-        }
-
-        val newIndex = index.coerceIn(0, sentences.lastIndex)
+        val newIndex = sentenceAfterSeconds(sentences, state.currentSentenceIndex, deltaSeconds, state.ttsRate)
         _uiState.update { it.copy(currentSentenceIndex = newIndex) }
         state.book?.let { saveProgress(it.id, state.currentChapterIndex, newIndex) }
         if (state.isTtsPlaying && state.book != null) {
@@ -429,10 +442,8 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private companion object {
-        // Matches the Replay10 / Forward10 icons in the player; the control must not claim a jump it doesn't make.
-        const val SKIP_SECONDS = 10
-        // Conversational narration pace; the rate multiplier scales it.
-        const val WORDS_PER_MINUTE = 155f
+    companion object {
+        /** The number drawn inside the player's back and forward arrows. */
+        const val SKIP_SECONDS = 15
     }
 }

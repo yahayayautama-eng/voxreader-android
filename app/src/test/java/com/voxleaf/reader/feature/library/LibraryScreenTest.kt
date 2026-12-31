@@ -110,7 +110,7 @@ class LibraryScreenTest {
 
         composeRule.onNodeWithText("A Test Book", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("An Author", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("50%", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("50% read", useUnmergedTree = true).assertExists()
     }
 
     @Test

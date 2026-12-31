@@ -39,6 +39,24 @@ data class NowPlaying(
     val coverImagePath: String? = null
 )
 
+/** Narration pace at normal speed; used wherever listening time is estimated from words. */
+internal const val NARRATION_WORDS_PER_MINUTE = 155f
+
+/** The sentence about [deltaSeconds] of listening away from [index], staying inside the chapter. */
+internal fun sentenceAfterSeconds(sentences: List<String>, index: Int, deltaSeconds: Int, rate: Float): Int {
+    if (sentences.isEmpty()) return 0
+    var budget = kotlin.math.abs(deltaSeconds) * NARRATION_WORDS_PER_MINUTE * rate / 60f
+    val step = if (deltaSeconds < 0) -1 else 1
+    var current = index.coerceIn(0, sentences.lastIndex)
+    while (budget > 0) {
+        val next = current + step
+        if (next !in sentences.indices) break
+        current = next
+        budget -= sentences[current].split(Regex("\\s+")).count { it.isNotBlank() }
+    }
+    return current
+}
+
 data class TtsChapter(val nowPlaying: NowPlaying, val text: String)
 
 internal fun nextPlayableChapter(
@@ -64,9 +82,7 @@ data class TtsState(
     val engineId: EngineId = EngineId.OFFLINE,
     val isLoadingVoices: Boolean = false,
     val selectedVoicePath: String = SherpaTtsEngine.DEFAULT_VOICE,
-    val availableVoices: List<EngineVoice> = SherpaTtsEngine.NARRATOR_PRESETS.map {
-        EngineVoice(id = SherpaTtsEngine.voiceId(it.speakerId), displayName = it.displayName, locale = "en-US")
-    },
+    val availableVoices: List<EngineVoice> = SherpaTtsEngine.STARTING_VOICES,
     val sleepTimerMinutes: Int? = null,
     /**
      * Estimated clock for the current chapter, in milliseconds.
@@ -106,6 +122,9 @@ class TtsManager @Inject constructor(
     private var nextSentenceToPlay = 0
     private var waitingForInitialBuffer = false
     private var sleepTimerJob: Job? = null
+    private var previewJob: Job? = null
+    private var previewPlayer: MediaPlayer? = null
+    private var previewFile: java.io.File? = null
     /** Guards against an earlier engine switch landing after a later one. */
     private var engineSwitchToken = 0
 
@@ -196,6 +215,8 @@ class TtsManager @Inject constructor(
     }
 
     private fun startSentenceSession(sentences: List<String>, startIndex: Int, nowPlaying: NowPlaying?) {
+        previewJob?.cancel()
+        releasePreview()
         if (audioManager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
         context.startForegroundService(Intent(context, PlaybackService::class.java))
         stopPlayer()
@@ -295,6 +316,50 @@ class TtsManager @Inject constructor(
         if (currentSentences.isEmpty()) return
         val newIndex = (_state.value.currentSentenceIndex + delta).coerceIn(0, currentSentences.lastIndex)
         seekToSentence(newIndex)
+    }
+
+    /**
+     * Skips by listening time. Sentences run from three to sixty words, so a fixed sentence count
+     * would move an unpredictable distance.
+     */
+    fun skipSeconds(deltaSeconds: Int) {
+        if (currentSentences.isEmpty()) return
+        val index = sentenceAfterSeconds(
+            currentSentences, _state.value.currentSentenceIndex, deltaSeconds, _state.value.speechRate
+        )
+        seekToSentence(index)
+    }
+
+    /**
+     * Speaks one line in [voiceId] so a listener can judge it before choosing. The open book pauses
+     * and keeps its place; nothing about the session or the chosen voice changes.
+     */
+    fun previewVoice(voiceId: String, text: String) {
+        previewJob?.cancel()
+        releasePreview()
+        if (_state.value.isSpeaking || _state.value.isPreparing) pause()
+        previewJob = scope.launch {
+            val file = runCatching {
+                activeEngine().synthesize(text, voiceId, _state.value.speechRate)
+            }.getOrNull() ?: return@launch
+            previewFile = file
+            previewPlayer = runCatching {
+                MediaPlayer().apply {
+                    setAudioAttributes(audioAttributes)
+                    setDataSource(file.path)
+                    setOnCompletionListener { releasePreview() }
+                    prepare()
+                    start()
+                }
+            }.getOrNull()
+        }
+    }
+
+    private fun releasePreview() {
+        previewPlayer?.release()
+        previewPlayer = null
+        previewFile?.delete()
+        previewFile = null
     }
 
     fun setSleepTimer(minutes: Int?) {
@@ -397,6 +462,20 @@ class TtsManager @Inject constructor(
                 )
             }
             rebufferAheadOfPlayhead()
+        }
+    }
+
+    /**
+     * Asks the active engine which voices this phone can run. The state starts from a fixed list so
+     * the reader has names to show at once; what is really available depends on the phone's memory.
+     */
+    fun refreshVoices() {
+        val id = _state.value.engineId
+        scope.launch {
+            val voices = runCatching { engineFor(id).listVoices() }.getOrDefault(emptyList())
+            if (voices.isEmpty() || id != _state.value.engineId) return@launch
+            _state.update { it.copy(availableVoices = voices) }
+            if (voices.none { it.id == _state.value.selectedVoicePath }) setVoice(voices.first().id)
         }
     }
 
@@ -629,7 +708,7 @@ class TtsManager @Inject constructor(
         const val BUFFER_CHECK_DELAY_MS = 50L
 
         /** Conversational narration pace, matching the Reader's own scrubber estimate. */
-        const val WORDS_PER_MINUTE = 155f
+        const val WORDS_PER_MINUTE = NARRATION_WORDS_PER_MINUTE
         val WHITESPACE = Regex("\\s+")
     }
 }

@@ -4,9 +4,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
+/** Buttons, fields and covers. */
+val ControlShape = RoundedCornerShape(4.dp)
+
+/** Cards and panels. */
+val CardShape = RoundedCornerShape(8.dp)
+
 val VoxLeafShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = ControlShape,
+    small = ControlShape,
+    medium = CardShape,
+    large = CardShape,
+    extraLarge = RoundedCornerShape(12.dp),
 )

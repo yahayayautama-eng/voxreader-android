@@ -1,121 +1,127 @@
 package com.voxleaf.reader.feature.reader
 
-import com.voxleaf.reader.R
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.Image
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Toc
-import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.outlined.BorderColor
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Forward10
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.Replay10
-import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import com.voxleaf.reader.ui.theme.SignalOrange
-import com.voxleaf.reader.ui.theme.Eyebrow
-import kotlin.math.roundToInt
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.invisibleToUser
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.voxleaf.reader.BuildConfig
+import com.voxleaf.reader.R
+import com.voxleaf.reader.core.ui.components.Button
+import com.voxleaf.reader.core.ui.components.ChoiceButton
 import com.voxleaf.reader.core.ui.components.ErrorState
 import com.voxleaf.reader.core.ui.components.LoadingState
+import com.voxleaf.reader.core.ui.components.MarkedRow
+import com.voxleaf.reader.core.ui.components.OutlinedButton
+import com.voxleaf.reader.core.ui.components.SkipSecondsIcon
+import com.voxleaf.reader.core.ui.components.VoxIcons
+import com.voxleaf.reader.core.ui.components.toDisplayTitle
+import com.voxleaf.reader.core.ui.player.PlayButton
+import com.voxleaf.reader.core.ui.player.PlayerBookLine
+import com.voxleaf.reader.core.ui.player.PlayerSurface
+import com.voxleaf.reader.core.ui.player.bookProgress
+import com.voxleaf.reader.domain.repository.Chapter
 import com.voxleaf.reader.domain.repository.Highlight
+import com.voxleaf.reader.feature.reader.ReaderViewModel.Companion.SKIP_SECONDS
+import com.voxleaf.reader.feature.voiceselection.VoiceList
 import com.voxleaf.reader.tts.EngineId
+import com.voxleaf.reader.tts.SherpaTtsEngine
 import com.voxleaf.reader.tts.TtsTextParser
-import com.voxleaf.reader.ui.theme.Carbon
+import com.voxleaf.reader.ui.theme.BlackPage
+import com.voxleaf.reader.ui.theme.ControlShape
 import com.voxleaf.reader.ui.theme.HighlightColor
-import com.voxleaf.reader.ui.theme.Canvas
-import com.voxleaf.reader.ui.theme.Graphite
-import com.voxleaf.reader.ui.theme.NightText
-import com.voxleaf.reader.ui.theme.PaleGreen
-import com.voxleaf.reader.ui.theme.EditorialDisplay
+import com.voxleaf.reader.ui.theme.MyApplicationTheme
+import com.voxleaf.reader.ui.theme.Night
+import com.voxleaf.reader.ui.theme.NightInk
+import com.voxleaf.reader.ui.theme.NightSentenceTint
+import com.voxleaf.reader.ui.theme.Paper
+import com.voxleaf.reader.ui.theme.PaperInk
+import com.voxleaf.reader.ui.theme.PaperSentenceTint
 import com.voxleaf.reader.ui.theme.ReaderSerif
-import com.voxleaf.reader.ui.theme.SpineColor
+import com.voxleaf.reader.ui.theme.SepiaInk
+import com.voxleaf.reader.ui.theme.SepiaPage
+import com.voxleaf.reader.ui.theme.SepiaSentenceTint
 import com.voxleaf.reader.ui.theme.UiSans
 import com.voxleaf.reader.ui.theme.UtilityMono
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 fun fontFamilyForReader(fontFamily: ReaderFontFamily): FontFamily = when (fontFamily) {
     ReaderFontFamily.SERIF -> ReaderSerif
@@ -123,215 +129,175 @@ fun fontFamilyForReader(fontFamily: ReaderFontFamily): FontFamily = when (fontFa
     ReaderFontFamily.MONOSPACE -> UtilityMono
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
-private fun Modifier.readerChromeVisibility(visible: Boolean): Modifier = if (visible) {
-    this
-} else {
-    this
-        .alpha(0f)
-        .pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) awaitPointerEvent().changes.forEach { it.consume() }
-            }
-        }
-        .semantics { invisibleToUser() }
+/** The page behind the words, and whether the controls around it should be the light or dark set. */
+internal data class ReaderPage(val background: Color, val ink: Color, val tint: Color, val isDark: Boolean)
+
+internal fun ReaderTheme.page(appIsDark: Boolean): ReaderPage = when (this) {
+    ReaderTheme.APP -> (if (appIsDark) ReaderTheme.NIGHT else ReaderTheme.LIGHT).page(appIsDark)
+    ReaderTheme.LIGHT, ReaderTheme.IVORY -> ReaderPage(Paper, PaperInk, PaperSentenceTint, isDark = false)
+    ReaderTheme.SEPIA -> ReaderPage(SepiaPage, SepiaInk, SepiaSentenceTint, isDark = false)
+    ReaderTheme.NIGHT, ReaderTheme.DARK -> ReaderPage(Night, NightInk, NightSentenceTint, isDark = true)
+    ReaderTheme.OLED -> ReaderPage(BlackPage, NightInk, NightSentenceTint, isDark = true)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreen(
     bookId: String,
     bookmarkChapterIndex: Int? = null,
     bookmarkSentenceIndex: Int? = null,
     onNavigateBack: () -> Unit = {},
+    onNavigateToPro: () -> Unit = {},
     viewModel: ReaderViewModel = hiltViewModel()
 ) {
     LaunchedEffect(bookId, bookmarkChapterIndex, bookmarkSentenceIndex) {
         viewModel.loadBook(bookId, bookmarkChapterIndex, bookmarkSentenceIndex)
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isPro by viewModel.isPro.collectAsStateWithLifecycle(initialValue = true)
+    ReaderScreenContent(
+        uiState = uiState,
+        isPro = isPro,
+        onAction = onAction,
+        onRetry = { viewModel.loadBook(bookId, bookmarkChapterIndex, bookmarkSentenceIndex) },
+        onNavigateBack = onNavigateBack,
+        onNavigateToPro = onNavigateToPro
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReaderScreenContent(
+    uiState: ReaderUiState,
+    onAction: (ReaderUiAction) -> Unit,
+    isPro: Boolean = true,
+    onRetry: () -> Unit = {},
+    onNavigateBack: () -> Unit = {},
+    onNavigateToPro: () -> Unit = {}
+) {
+    val page = uiState.readerTheme.page(appIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    // The page can be dark in a light app and the other way round; its controls follow the page.
+    MyApplicationTheme(darkTheme = page.isDark) {
+        ReaderLayout(uiState, page, isPro, onAction, onRetry, onNavigateBack, onNavigateToPro)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReaderLayout(
+    uiState: ReaderUiState,
+    page: ReaderPage,
+    isPro: Boolean,
+    onAction: (ReaderUiAction) -> Unit,
+    onRetry: () -> Unit,
+    onNavigateBack: () -> Unit,
+    onNavigateToPro: () -> Unit
+) {
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showContentsSheet by remember { mutableStateOf(false) }
+    var showSearchSheet by remember { mutableStateOf(false) }
     var showBookmarkDialog by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showAppearanceSheet by remember { mutableStateOf(false) }
-    var chromeVisible by rememberSaveable { mutableStateOf(true) }
+    var followReading by rememberSaveable { mutableStateOf(true) }
     var contentsQuery by rememberSaveable { mutableStateOf("") }
     var bookmarkNote by remember { mutableStateOf("") }
-    val (bgColor, textColor) = when (uiState.readerTheme) {
-        ReaderTheme.LIGHT -> Canvas to Color(0xFF1A202C)
-        ReaderTheme.DARK -> Graphite to NightText
-        ReaderTheme.SEPIA -> Color(0xFFF4EEDF) to Color(0xFF382F23)
-        ReaderTheme.NIGHT -> Carbon to NightText
-        ReaderTheme.OLED -> Color(0xFF000000) to Color(0xFFE2E8F0)
-        ReaderTheme.IVORY -> Color(0xFFFAF7EE) to Color(0xFF2C2B29)
-    }
-    val currentFontFamily = fontFamilyForReader(uiState.readerFontFamily)
-    val showChapterInTopBar = LocalDensity.current.fontScale < 1.8f
     Scaffold(
+        containerColor = page.background,
+        contentColor = page.ink,
         topBar = {
-          Column(modifier = Modifier.readerChromeVisibility(chromeVisible)) {
-            TopAppBar(
-                // Taller than the default so a wrapped title and its chapter line both fit.
-                expandedHeight = 84.dp,
-                title = {
-                    Column {
-                        Text(
-                            text = uiState.book?.title ?: stringResource(com.voxleaf.reader.R.string.reader_title_fallback),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = textColor,
-                            // Two lines: with a back arrow and four actions flanking it, a long book
-                            // title had so little width left that it truncated to a few characters.
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        uiState.currentChapter?.takeIf { showChapterInTopBar }?.let { chapter ->
-                            Text(
-                                text = chapter.title,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = textColor.copy(alpha = 0.7f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+            ReaderTopBar(
+                title = uiState.book?.title ?: stringResource(R.string.reader_title_fallback),
+                page = page,
+                followReading = followReading,
+                onBack = onNavigateBack,
+                onBookmark = { showBookmarkDialog = true },
+                onAppearance = { showAppearanceSheet = true },
+                onSwitchTheme = {
+                    onAction(ReaderUiAction.OnChangeTheme(if (page.isDark) ReaderTheme.LIGHT else ReaderTheme.NIGHT))
                 },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(com.voxleaf.reader.R.string.reader_back), tint = textColor)
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = { showContentsSheet = true },
-                        modifier = Modifier.testTag("reader_contents_button")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Outlined.Toc,
-                            contentDescription = stringResource(com.voxleaf.reader.R.string.reader_contents_description),
-                            tint = textColor
-                        )
-                    }
-                    IconButton(
-                        onClick = { showAppearanceSheet = true },
-                        modifier = Modifier.testTag("reader_appearance_button")
-                    ) {
-                        Icon(
-                            Icons.Outlined.TextFields,
-                            contentDescription = stringResource(com.voxleaf.reader.R.string.reader_text_appearance),
-                            tint = textColor
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            viewModel.handleAction(
-                                ReaderUiAction.OnStartMarking(uiState.currentSentenceIndex)
-                            )
-                        },
-                        modifier = Modifier.testTag("highlight_current_sentence_button")
-                    ) {
-                        Icon(
-                            Icons.Outlined.BorderColor,
-                            contentDescription = stringResource(com.voxleaf.reader.R.string.reader_highlight_current),
-                            tint = textColor
-                        )
-                    }
-
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = bgColor)
+                onSearch = { showSearchSheet = true },
+                onContents = { showContentsSheet = true },
+                onFollowChange = { followReading = it }
             )
-            // The one visual thread tying the reader back to the book's shelf identity.
-            uiState.book?.let { book ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(SpineColor.forKey(book.id).fill)
-                )
-            }
-          }
         },
         bottomBar = {
-            ReaderTtsBottomBar(
+            ReaderPlayer(
                 uiState = uiState,
-                textColor = textColor,
-                bgColor = bgColor,
-                onPlayPause = { viewModel.handleAction(ReaderUiAction.OnPlayPauseTts) },
-                onSkipBack = { viewModel.handleAction(ReaderUiAction.OnSkipBack) },
-                onSkipForward = { viewModel.handleAction(ReaderUiAction.OnSkipForward) },
-                onSeekToSentence = { viewModel.handleAction(ReaderUiAction.OnSeekToSentence(it)) },
+                onAction = onAction,
                 onSleepTimer = { showSleepTimerDialog = true },
-                onVoiceSettings = { showVoiceSheet = true },
-                onBookmark = { showBookmarkDialog = true },
-                modifier = Modifier.readerChromeVisibility(chromeVisible)
+                onVoiceSettings = { showVoiceSheet = true }
             )
         }
     ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(bgColor)
-                .padding(paddingValues)
-        ) {
+        Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
             when {
                 uiState.isLoading -> LoadingState()
-                uiState.errorMessage != null -> ErrorState(message = uiState.errorMessage!!, onRetry = { viewModel.loadBook(bookId, bookmarkChapterIndex, bookmarkSentenceIndex) })
+                uiState.errorMessage != null -> ErrorState(message = uiState.errorMessage, onRetry = onRetry)
                 uiState.currentChapter != null -> {
                     val scrollState = rememberScrollState()
-                    val chapter = uiState.currentChapter!!
-                    val sentences = uiState.textChunks.map { it.text }
+                    val chapter = uiState.currentChapter
+                    LaunchedEffect(uiState.book?.id, uiState.currentChapterIndex) { scrollState.scrollTo(0) }
                     Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             // Prose past ~75 characters a line is hard to track back; centre the measure on tablets.
                             .align(Alignment.TopCenter)
                             .widthIn(max = 680.dp)
                             .fillMaxHeight()
                             .verticalScroll(scrollState)
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 40.dp)
                     ) {
-                        // Notification Toast for Bookmark
-                        uiState.bookmarkAddedMessage?.let { msg ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 12.dp)
-                            ) {
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    modifier = Modifier.padding(12.dp)
-                                )
-                            }
-                        }
-                        // Chapter Title
                         Text(
                             text = chapter.title,
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = (uiState.fontSizeSp + 4).sp,
-                                fontFamily = EditorialDisplay
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = ReaderSerif,
+                                fontWeight = FontWeight.Normal,
+                                letterSpacing = 1.5.sp,
+                                textAlign = TextAlign.Center
                             ),
-                            color = textColor,
-                            modifier = Modifier.padding(bottom = 16.dp)
+                            color = page.ink,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp).semantics { heading() }
                         )
+                        val sentences = remember(uiState.textChunks) { uiState.textChunks.map { it.text } }
                         FlowingChapterText(
                             sentences = sentences,
+                            separators = remember(chapter, sentences) {
+                                TtsTextParser.separators(chapter.content, sentences)
+                            },
                             currentSentenceIndex = uiState.currentSentenceIndex,
                             fontSizeSp = uiState.fontSizeSp,
                             lineSpacingMultiplier = uiState.lineSpacingMultiplier,
-                            fontFamily = currentFontFamily,
-                            textColor = textColor,
+                            fontFamily = fontFamilyForReader(uiState.readerFontFamily),
+                            page = page,
+                            tintCurrent = uiState.tintSpokenSentence,
+                            follow = followReading,
                             isPlaying = uiState.isTtsPlaying,
                             highlights = uiState.chapterHighlights,
                             scrollState = scrollState,
-                            onSeekToSentence = { viewModel.handleAction(ReaderUiAction.OnSeekToSentence(it)) },
-                            onMarkSentence = { viewModel.handleAction(ReaderUiAction.OnStartMarking(it)) },
-                            onToggleChrome = { chromeVisible = !chromeVisible }
+                            onSeekToSentence = { onAction(ReaderUiAction.OnSeekToSentence(it)) },
+                            onMarkSentence = { onAction(ReaderUiAction.OnStartMarking(it)) }
                         )
-                        Spacer(modifier = Modifier.height(40.dp))
+                    }
+                }
+            }
+            uiState.bookmarkAddedMessage?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp)
+                        .background(MaterialTheme.colorScheme.tertiaryContainer, ControlShape)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+            if (showSearchSheet) {
+                ModalBottomSheet(onDismissRequest = { showSearchSheet = false }) {
+                    BookSearchSheet(uiState.book?.chapters.orEmpty()) { hit ->
+                        onAction(ReaderUiAction.OnJumpTo(hit.chapterIndex, hit.sentenceIndex))
+                        showSearchSheet = false
                     }
                 }
             }
@@ -345,71 +311,36 @@ fun ReaderScreen(
                             .padding(horizontal = 24.dp)
                     ) {
                         Text(
-                            text = stringResource(com.voxleaf.reader.R.string.reader_contents),
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontFamily = EditorialDisplay,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        Text(
-                            text = pluralStringResource(
-                                com.voxleaf.reader.R.plurals.reader_chapter_count,
-                                uiState.book?.chapters?.size ?: 0,
-                                uiState.book?.chapters?.size ?: 0
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                            text = stringResource(R.string.reader_contents),
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(bottom = 12.dp)
                         )
                         OutlinedTextField(
                             value = contentsQuery,
                             onValueChange = { contentsQuery = it },
-                            label = { Text(stringResource(com.voxleaf.reader.R.string.reader_contents_search)) },
+                            label = { Text(stringResource(R.string.reader_contents_search)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("reader_contents_search")
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
-                            val chapters = uiState.book?.chapters.orEmpty().withIndex().filter { indexed ->
-                                contentsQuery.isBlank() || indexed.value.title.contains(contentsQuery, ignoreCase = true)
-                            }
-                            items(chapters.size) { filteredIndex ->
-                                val indexed = chapters[filteredIndex]
-                                val index = indexed.index
-                                val chapter = indexed.value
-                                val isCurrentChapter = index == uiState.currentChapterIndex
-                                Surface(
-                                    color = if (isCurrentChapter) {
-                                        SignalOrange.copy(alpha = 0.12f)
-                                    } else {
-                                        Color.Transparent
+                        val chapters = uiState.book?.chapters.orEmpty().withIndex().filter { indexed ->
+                            contentsQuery.isBlank() || indexed.value.title.contains(contentsQuery, ignoreCase = true)
+                        }
+                        val openAt = chapters.indexOfFirst { it.index == uiState.currentChapterIndex }
+                        LazyColumn(
+                            state = rememberLazyListState((openAt - 2).coerceAtLeast(0)),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(chapters, key = { it.index }) { (index, chapter) ->
+                                MarkedRow(
+                                    selected = index == uiState.currentChapterIndex,
+                                    onClick = {
+                                        onAction(ReaderUiAction.OnChangeChapter(index))
+                                        showContentsSheet = false
                                     },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 3.dp)
-                                        .clickable {
-                                            viewModel.handleAction(ReaderUiAction.OnChangeChapter(index))
-                                            showContentsSheet = false
-                                        }
-                                        .testTag("contents_chapter_$index")
-                                        .semantics {
-                                            if (isCurrentChapter) selected = true
-                                        }
+                                    modifier = Modifier.testTag("contents_chapter_$index")
                                 ) {
-                                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)) {
-                                        Text(
-                                            text = "${index + 1}".padStart(2, '0'),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isCurrentChapter) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-                                        )
-                                        Text(
-                                            text = chapter.title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(top = 3.dp)
-                                        )
-                                    }
+                                    Text(chapter.title, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }
@@ -420,153 +351,50 @@ fun ReaderScreen(
                 ModalBottomSheet(onDismissRequest = { showAppearanceSheet = false }) {
                     ReaderAppearanceControls(
                         uiState = uiState,
-                        onAction = viewModel::handleAction,
+                        onAction = onAction,
                         onDone = { showAppearanceSheet = false }
                     )
                 }
             }
             if (showVoiceSheet) {
-                ModalBottomSheet(
-                    onDismissRequest = { showVoiceSheet = false }
-                ) {
+                ModalBottomSheet(onDismissRequest = { showVoiceSheet = false }) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 16.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = stringResource(com.voxleaf.reader.R.string.reader_voice_and_speech),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                            text = stringResource(R.string.reader_voice),
+                            style = MaterialTheme.typography.titleLarge
                         )
-
-                        // Engine selection. Builds without online voices have only one engine.
-                        if (com.voxleaf.reader.BuildConfig.ONLINE_VOICES) {
-                            Text(
-                                text = stringResource(com.voxleaf.reader.R.string.reader_voice_source),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                        // Builds without online voices have only one engine, so there is nothing to choose.
+                        if (BuildConfig.ONLINE_VOICES) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(
-                                    EngineId.OFFLINE to com.voxleaf.reader.R.string.reader_voice_on_device,
-                                    EngineId.EDGE to com.voxleaf.reader.R.string.reader_voice_online
+                                    EngineId.OFFLINE to R.string.reader_voice_on_device,
+                                    EngineId.EDGE to R.string.reader_voice_online
                                 ).forEach { (engine, label) ->
-                                    val selected = uiState.ttsEngineId == engine
-                                    OutlinedButton(
-                                        onClick = { viewModel.handleAction(ReaderUiAction.OnSetTtsEngine(engine)) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp),
-                                        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
-                                    ) {
-                                        Text(
-                                            text = stringResource(label),
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                            }
-
-                        }
-
-                        // Speed / Rate controls
-                        Text(
-                            text = stringResource(com.voxleaf.reader.R.string.reader_reading_speed, uiState.ttsRate),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                        ) {
-                            listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f).forEach { rate ->
-                                val selected = kotlin.math.abs(uiState.ttsRate - rate) < 0.05f
-                                Surface(
-                                    onClick = { viewModel.handleAction(ReaderUiAction.OnSetTtsSpeed(rate)) },
-                                    modifier = Modifier
-                                        .width(64.dp)
-                                        .height(38.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (selected) com.voxleaf.reader.ui.theme.SkyPrimary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = androidx.compose.foundation.BorderStroke(
-                                        width = if (selected) 1.5.dp else 1.dp,
-                                        color = if (selected) com.voxleaf.reader.ui.theme.SkyPrimary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                    ChoiceButton(
+                                        label = stringResource(label),
+                                        selected = uiState.ttsEngineId == engine,
+                                        onClick = { onAction(ReaderUiAction.OnSetTtsEngine(engine)) },
+                                        modifier = Modifier.weight(1f)
                                     )
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.fillMaxSize()
-                                    ) {
-                                        Text(
-                                            text = "${rate}x",
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) com.voxleaf.reader.ui.theme.SkyPrimary else MaterialTheme.colorScheme.onSurface,
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                    }
                                 }
                             }
                         }
-
-                        // Voices
-                        if (uiState.availableVoices.isNotEmpty()) {
-                            Text(
-                                text = stringResource(com.voxleaf.reader.R.string.reader_voice),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                uiState.availableVoices.forEach { voice ->
-                                    val selected = voice.id == uiState.ttsVoice
-                                    Surface(
-                                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainer,
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = if (selected) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { viewModel.handleAction(ReaderUiAction.OnSetTtsVoice(voice.id)) }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = voice.displayName,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                                )
-                                                Text(
-                                                    text = "${voice.locale}${voice.gender?.let { " · $it" } ?: ""}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            if (selected) {
-                                                Icon(
-                                                    Icons.Outlined.Check,
-                                                    contentDescription = stringResource(com.voxleaf.reader.R.string.reader_selected),
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                        VoiceList(
+                            voices = uiState.availableVoices,
+                            selectedId = uiState.ttsVoice,
+                            isPro = isPro,
+                            onSelect = { onAction(ReaderUiAction.OnSetTtsVoice(it.id)) },
+                            onLocked = {
+                                showVoiceSheet = false
+                                onNavigateToPro()
                             }
-                        }
-
-                        Button(
-                            onClick = { showVoiceSheet = false },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(com.voxleaf.reader.R.string.done))
-                        }
+                        )
                     }
                 }
             }
@@ -585,12 +413,19 @@ fun ReaderScreen(
                                 label = { Text(stringResource(R.string.rd_note_optional)) },
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            TextButton(
+                                onClick = {
+                                    showBookmarkDialog = false
+                                    onAction(ReaderUiAction.OnStartMarking(uiState.currentSentenceIndex))
+                                },
+                                modifier = Modifier.testTag("highlight_current_sentence_button")
+                            ) { Text(stringResource(R.string.reader_highlight_instead)) }
                         }
                     },
                     confirmButton = {
                         Button(
                             onClick = {
-                                viewModel.handleAction(ReaderUiAction.OnAddBookmark(bookmarkNote))
+                                onAction(ReaderUiAction.OnAddBookmark(bookmarkNote))
                                 bookmarkNote = ""
                                 showBookmarkDialog = false
                             }
@@ -610,10 +445,10 @@ fun ReaderScreen(
                     sentence = uiState.textChunks.getOrNull(sentenceIndex)?.text.orEmpty(),
                     existing = uiState.chapterHighlights[sentenceIndex],
                     onSave = { colorIndex, note ->
-                        viewModel.handleAction(ReaderUiAction.OnSaveHighlight(colorIndex, note))
+                        onAction(ReaderUiAction.OnSaveHighlight(colorIndex, note))
                     },
-                    onRemove = { viewModel.handleAction(ReaderUiAction.OnRemoveHighlight(sentenceIndex)) },
-                    onDismiss = { viewModel.handleAction(ReaderUiAction.OnDismissMarking) }
+                    onRemove = { onAction(ReaderUiAction.OnRemoveHighlight(sentenceIndex)) },
+                    onDismiss = { onAction(ReaderUiAction.OnDismissMarking) }
                 )
             }
             if (showSleepTimerDialog) {
@@ -626,7 +461,7 @@ fun ReaderScreen(
                             listOf(5, 10, 15, 30).forEach { minutes ->
                                 OutlinedButton(
                                     onClick = {
-                                        viewModel.handleAction(ReaderUiAction.OnSleepTimer(minutes))
+                                        onAction(ReaderUiAction.OnSleepTimer(minutes))
                                         showSleepTimerDialog = false
                                     },
                                     modifier = Modifier.fillMaxWidth()
@@ -634,7 +469,7 @@ fun ReaderScreen(
                             }
                             if (uiState.sleepTimerMinutes != null) {
                                 TextButton(onClick = {
-                                    viewModel.handleAction(ReaderUiAction.OnSleepTimer(null))
+                                    onAction(ReaderUiAction.OnSleepTimer(null))
                                     showSleepTimerDialog = false
                                 }) { Text(stringResource(R.string.rd_timer_off)) }
                             }
@@ -662,93 +497,67 @@ private fun ReaderAppearanceControls(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        Text(stringResource(R.string.reader_text_appearance), style = MaterialTheme.typography.titleLarge)
         Text(
-            stringResource(com.voxleaf.reader.R.string.reader_text_appearance),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
+            text = stringResource(R.string.settings_quiet_pleasure),
+            fontFamily = fontFamilyForReader(uiState.readerFontFamily),
+            fontSize = uiState.fontSizeSp.sp,
+            lineHeight = (uiState.fontSizeSp * uiState.lineSpacingMultiplier).sp
         )
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = stringResource(com.voxleaf.reader.R.string.reader_appearance_preview),
-                fontFamily = fontFamilyForReader(uiState.readerFontFamily),
-                fontSize = uiState.fontSizeSp.sp,
-                lineHeight = (uiState.fontSizeSp * uiState.lineSpacingMultiplier).sp,
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-        Text(stringResource(com.voxleaf.reader.R.string.reader_theme), fontWeight = FontWeight.SemiBold)
-        listOf(
-            listOf(ReaderTheme.LIGHT, ReaderTheme.SEPIA),
-            listOf(ReaderTheme.NIGHT, ReaderTheme.OLED)
-        ).forEach { themes ->
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            themes.forEach { theme ->
-                OutlinedButton(
-                    onClick = { onAction(ReaderUiAction.OnChangeTheme(theme)) },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        stringResource(
-                            when (theme) {
-                                ReaderTheme.LIGHT -> com.voxleaf.reader.R.string.reader_theme_light
-                                ReaderTheme.SEPIA -> com.voxleaf.reader.R.string.reader_theme_sepia
-                                ReaderTheme.NIGHT -> com.voxleaf.reader.R.string.reader_theme_night
-                                ReaderTheme.OLED -> com.voxleaf.reader.R.string.reader_theme_black
-                                ReaderTheme.DARK -> com.voxleaf.reader.R.string.reader_theme_dark
-                                ReaderTheme.IVORY -> com.voxleaf.reader.R.string.reader_theme_ivory
-                            }
-                        ),
-                        maxLines = 1
+        Text(stringResource(R.string.reader_theme), style = MaterialTheme.typography.titleSmall)
+        READER_THEME_CHOICES.chunked(3).forEach { themes ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                themes.forEach { (theme, label) ->
+                    ChoiceButton(
+                        label = stringResource(label),
+                        selected = uiState.readerTheme == theme,
+                        onClick = { onAction(ReaderUiAction.OnChangeTheme(theme)) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
+                repeat(3 - themes.size) { Spacer(Modifier.weight(1f)) }
             }
-          }
         }
-        Text(stringResource(com.voxleaf.reader.R.string.reader_font), fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.reader_font), style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ReaderFontFamily.entries.forEach { family ->
-                OutlinedButton(
+                ChoiceButton(
+                    label = stringResource(
+                        when (family) {
+                            ReaderFontFamily.SERIF -> R.string.reader_font_book
+                            ReaderFontFamily.SANS_SERIF -> R.string.reader_font_clean
+                            ReaderFontFamily.MONOSPACE -> R.string.reader_font_mono
+                        }
+                    ),
+                    selected = uiState.readerFontFamily == family,
                     onClick = { onAction(ReaderUiAction.OnChangeFontFamily(family)) },
                     modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        when (family) {
-                            ReaderFontFamily.SERIF -> stringResource(com.voxleaf.reader.R.string.reader_font_book)
-                            ReaderFontFamily.SANS_SERIF -> stringResource(com.voxleaf.reader.R.string.reader_font_clean)
-                            ReaderFontFamily.MONOSPACE -> stringResource(com.voxleaf.reader.R.string.reader_font_mono)
-                        },
-                        maxLines = 1
-                    )
-                }
+                )
             }
         }
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(stringResource(com.voxleaf.reader.R.string.reader_text_size, uiState.fontSizeSp))
-            val decreaseTextSize = stringResource(com.voxleaf.reader.R.string.reader_decrease_text_size)
-            val increaseTextSize = stringResource(com.voxleaf.reader.R.string.reader_increase_text_size)
+            Text(stringResource(R.string.reader_text_size, uiState.fontSizeSp))
+            val decreaseTextSize = stringResource(R.string.reader_decrease_text_size)
+            val increaseTextSize = stringResource(R.string.reader_increase_text_size)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { onAction(ReaderUiAction.OnChangeFontSize(-1)) },
                     modifier = Modifier.weight(1f).semantics {
                         contentDescription = decreaseTextSize
                     }
-                ) { Text(stringResource(com.voxleaf.reader.R.string.reader_text_smaller)) }
+                ) { Text(stringResource(R.string.reader_text_smaller)) }
                 OutlinedButton(
                     onClick = { onAction(ReaderUiAction.OnChangeFontSize(1)) },
                     modifier = Modifier.weight(1f).semantics {
                         contentDescription = increaseTextSize
                     }
-                ) { Text(stringResource(com.voxleaf.reader.R.string.reader_text_larger)) }
+                ) { Text(stringResource(R.string.reader_text_larger)) }
             }
         }
-        Text(stringResource(com.voxleaf.reader.R.string.reader_line_spacing))
+        Text(stringResource(R.string.reader_line_spacing))
         Slider(
             value = uiState.lineSpacingMultiplier,
             onValueChange = { onAction(ReaderUiAction.OnChangeLineSpacing(it)) },
@@ -756,7 +565,7 @@ private fun ReaderAppearanceControls(
             steps = 4
         )
         Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(com.voxleaf.reader.R.string.done))
+            Text(stringResource(R.string.done))
         }
     }
 }
@@ -790,7 +599,7 @@ private fun HighlightSheet(
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = ReaderSerif),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 4,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -816,7 +625,7 @@ private fun HighlightSheet(
                             Text(
                                 text = "✓",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = Carbon
+                                color = Color.Black
                             )
                         }
                     }
@@ -853,57 +662,49 @@ private fun HighlightSheet(
 @Composable
 private fun FlowingChapterText(
     sentences: List<String>,
+    separators: List<String>,
     currentSentenceIndex: Int,
     fontSizeSp: Int,
     lineSpacingMultiplier: Float,
     fontFamily: FontFamily,
-    textColor: Color,
+    page: ReaderPage,
+    tintCurrent: Boolean,
+    follow: Boolean,
     isPlaying: Boolean,
     highlights: Map<Int, Highlight>,
     scrollState: ScrollState,
     onSeekToSentence: (Int) -> Unit,
-    onMarkSentence: (Int) -> Unit,
-    onToggleChrome: () -> Unit
+    onMarkSentence: (Int) -> Unit
 ) {
     // Sentence n occupies [starts[n], starts[n+1]) in the joined text; used for both tint and tap mapping.
-    val starts = remember(sentences) {
+    val starts = remember(sentences, separators) {
         var cursor = 0
-        sentences.map { sentence ->
+        sentences.mapIndexed { index, sentence ->
             val start = cursor
-            cursor += sentence.length + TtsTextParser.separatorAfter(sentence).length
+            cursor += sentence.length + separators[index].length
             start
         }
     }
-    // Dimming every sentence but one is a narration aid, not a reading one — someone reading silently
-    // needs full-contrast prose, not a page that looks mostly greyed out around a single highlight.
-    val annotated = remember(sentences, currentSentenceIndex, textColor, isPlaying, highlights) {
+    val annotated = remember(sentences, separators, currentSentenceIndex, page, tintCurrent, highlights) {
         buildAnnotatedString {
             sentences.forEachIndexed { index, sentence ->
-                val current = isPlaying && index == currentSentenceIndex
-                // The spoken tint is transient and the marker is permanent, so the spoken sentence
-                // takes the tint back only while it is actually being read aloud.
-                val marker = highlights[index]?.let { HighlightColor.at(it.colorIndex).fill.copy(alpha = 0.30f) }
-                withStyle(
-                    SpanStyle(
-                        color = if (!isPlaying || current) textColor else textColor.copy(alpha = 0.62f),
-                        background = when {
-                            current -> com.voxleaf.reader.ui.theme.SkyPrimary.copy(alpha = 0.25f)
-                            marker != null -> marker
-                            else -> Color.Transparent
-                        }
-                    )
-                ) { append(sentence) }
-                if (index != sentences.lastIndex) append(TtsTextParser.separatorAfter(sentence))
+                val background = when {
+                    tintCurrent && index == currentSentenceIndex -> page.tint
+                    else -> highlights[index]?.let { HighlightColor.at(it.colorIndex).fill.copy(alpha = 0.32f) }
+                        ?: Color.Transparent
+                }
+                withStyle(SpanStyle(color = page.ink, background = background)) { append(sentence) }
+                if (index != sentences.lastIndex) append(separators[index])
             }
         }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var textTop by remember { mutableStateOf(0) }
 
-    // Listening is hands-free, so the page has to follow the voice; only while actually speaking,
-    // otherwise it would fight a reader who scrolled away deliberately.
-    LaunchedEffect(currentSentenceIndex, isPlaying, layout) {
-        if (!isPlaying) return@LaunchedEffect
+    // Listening is hands-free, so the page follows the voice. It stays put once the reader has turned
+    // following off, and while nothing is playing, so it never fights a deliberate scroll.
+    LaunchedEffect(currentSentenceIndex, isPlaying, follow, layout) {
+        if (!isPlaying || !follow) return@LaunchedEffect
         val result = layout ?: return@LaunchedEffect
         val start = starts.getOrNull(currentSentenceIndex) ?: return@LaunchedEffect
         val line = result.getLineForOffset(start.coerceAtMost(result.layoutInput.text.length - 1))
@@ -929,12 +730,8 @@ private fun FlowingChapterText(
                     return starts.indexOfLast { it <= charIndex }.takeIf { it >= 0 }
                 }
                 detectTapGestures(
-                    // Tap moves the voice; long-press marks the passage — the two reading gestures
-                    // people already expect, on the same run of text.
-                    onTap = { offset ->
-                        sentenceAt(offset)?.let(onSeekToSentence)
-                        onToggleChrome()
-                    },
+                    // Tap moves the voice; long-press marks the passage.
+                    onTap = { offset -> sentenceAt(offset)?.let(onSeekToSentence) },
                     onLongPress = { offset -> sentenceAt(offset)?.let(onMarkSentence) }
                 )
             }
@@ -944,264 +741,361 @@ private fun FlowingChapterText(
 /** Keeps the spoken line off the very top edge so the reader can see what came before it. */
 private const val SPOKEN_LINE_TOP_INSET_PX = 220
 
-/** Narration pace used for time estimates; the speech-rate multiplier scales it. */
-private const val SCRUBBER_WORDS_PER_MINUTE = 155f
-
-private fun formatClock(seconds: Float): String {
-    val total = seconds.toInt().coerceAtLeast(0)
-    return "%d:%02d".format(total / 60, total % 60)
-}
-
-/**
- * Draggable position within the chapter, with a running time readout.
- *
- * Position is measured in sentences rather than milliseconds because that is the only unit that
- * exists while a chapter is being streamed — there is no rendered file to ask for a duration. The
- * clock is therefore an estimate derived from word count at the current speech rate, and is labelled
- * as such. Seeking is exact regardless: each stop on the slider is a real sentence boundary.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ChapterScrubber(
-    uiState: ReaderUiState,
-    textColor: Color,
-    onSeekToSentence: (Int) -> Unit
-) {
-    val total = uiState.textChunks.size
-    if (total == 0) return
-
-    // Cumulative start time per sentence, recomputed only when the chapter or the rate changes.
-    val (starts, duration) = remember(uiState.textChunks, uiState.ttsRate) {
-        val wordsPerSecond = (SCRUBBER_WORDS_PER_MINUTE * uiState.ttsRate.coerceAtLeast(0.1f)) / 60f
-        var elapsed = 0f
-        val offsets = FloatArray(total)
-        uiState.textChunks.forEachIndexed { index, chunk ->
-            offsets[index] = elapsed
-            elapsed += chunk.text.split(Regex("\\s+")).count { it.isNotBlank() } / wordsPerSecond
-        }
-        offsets to elapsed
-    }
-
-    // While dragging, the thumb follows the finger rather than the voice; releasing commits the seek.
-    var scrubPosition by remember { mutableStateOf<Float?>(null) }
-    val lastIndex = (total - 1).coerceAtLeast(0)
-    val position = scrubPosition ?: uiState.currentSentenceIndex.coerceIn(0, lastIndex).toFloat()
-    val elapsedSeconds = starts.getOrElse(position.roundToInt().coerceIn(0, lastIndex)) { 0f }
-    val remainingMinutes = ((duration - elapsedSeconds).coerceAtLeast(0f) / 60f).roundToInt()
-    val activeTrack = Color(0xFF2F7892)
-    val thumbColor = Color(0xFF1B5871)
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Slider(
-            value = position,
-            onValueChange = { scrubPosition = it },
-            onValueChangeFinished = {
-                scrubPosition?.let { onSeekToSentence(it.roundToInt().coerceIn(0, lastIndex)) }
-                scrubPosition = null
-            },
-            valueRange = 0f..lastIndex.toFloat().coerceAtLeast(1f),
-            colors = SliderDefaults.colors(
-                thumbColor = thumbColor,
-                activeTrackColor = activeTrack,
-                inactiveTrackColor = textColor.copy(alpha = 0.24f),
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent
-            ),
-            thumb = {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .background(thumbColor, CircleShape)
-                )
-            },
-            track = { sliderState ->
-                SliderDefaults.Track(
-                    sliderState,
-                    modifier = Modifier.height(2.dp),
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = activeTrack,
-                        inactiveTrackColor = textColor.copy(alpha = 0.24f),
-                        activeTickColor = Color.Transparent,
-                        inactiveTickColor = Color.Transparent
-                    )
-                )
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(26.dp)
-                .testTag("reader_scrubber")
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(formatClock(elapsedSeconds), style = Eyebrow, color = textColor.copy(alpha = 0.55f))
-            Text(stringResource(com.voxleaf.reader.R.string.reader_minutes_left, remainingMinutes), style = Eyebrow, color = textColor.copy(alpha = 0.55f))
-        }
-    }
-}
+private val READER_THEME_CHOICES = listOf(
+    ReaderTheme.APP to R.string.reader_theme_app,
+    ReaderTheme.LIGHT to R.string.reader_theme_light,
+    ReaderTheme.NIGHT to R.string.reader_theme_dark,
+    ReaderTheme.SEPIA to R.string.reader_theme_sepia,
+    ReaderTheme.OLED to R.string.reader_theme_black
+)
 
 @Composable
-fun ReaderTtsBottomBar(
-    uiState: ReaderUiState,
-    textColor: Color,
-    bgColor: Color,
-    onPlayPause: () -> Unit,
-    onSkipBack: () -> Unit,
-    onSkipForward: () -> Unit,
-    onSeekToSentence: (Int) -> Unit,
-    onSleepTimer: () -> Unit,
-    onVoiceSettings: () -> Unit,
+private fun ReaderTopBar(
+    title: String,
+    page: ReaderPage,
+    followReading: Boolean,
+    onBack: () -> Unit,
     onBookmark: () -> Unit,
-    modifier: Modifier = Modifier
+    onAppearance: () -> Unit,
+    onSwitchTheme: () -> Unit,
+    onSearch: () -> Unit,
+    onContents: () -> Unit,
+    onFollowChange: (Boolean) -> Unit
 ) {
-    Surface(
-        color = if (bgColor == Carbon) Graphite else bgColor,
-        tonalElevation = 2.dp,
-        shadowElevation = 2.dp,
-        modifier = modifier.fillMaxWidth()
-    ) {
-      Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                // Capped and centred: spread across a tablet the transport put ten-inch gaps
-                // between controls that belong together as one cluster.
-                .widthIn(max = com.voxleaf.reader.core.ui.ShellPlayerMaxWidth)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+    Column(modifier = Modifier.background(page.background).statusBarsPadding()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp)
         ) {
-            // Audio progress / Status
+            BarIcon(VoxIcons.Back, R.string.reader_back, onBack)
+            Text(
+                text = title.toDisplayTitle(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            BarIcon(VoxIcons.Bookmark, R.string.reader_add_bookmark, onBookmark, "reader_bookmark_button")
+            BarIcon(VoxIcons.TextSize, R.string.reader_text_appearance, onAppearance, "reader_appearance_button")
+            BarIcon(VoxIcons.Theme, R.string.reader_switch_theme, onSwitchTheme, "reader_theme_button")
+            BarIcon(VoxIcons.Search, R.string.reader_search_book, onSearch, "reader_search_button")
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+        ) {
             Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.Start,
-                verticalAlignment = Alignment.CenterVertically
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = onContents)
+                    .testTag("reader_contents_button")
             ) {
-                // The cover anchors the listening surface. Without it the reader is a wall of text
-                // over a transport strip, with nothing showing which book is actually playing.
-                val cover = com.voxleaf.reader.core.ui.components.rememberBookCoverBitmap(
-                    uiState.book?.coverImagePath
+                Icon(VoxIcons.List, contentDescription = null, tint = page.ink, modifier = Modifier.size(22.dp))
+                Text(
+                    stringResource(R.string.reader_contents),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = page.ink
                 )
-                cover?.let { bitmap ->
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(width = 32.dp, height = 48.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Chinese sentences are read by a Kokoro voice whatever narrator is chosen, so the
-                    // label names the voice actually speaking the current sentence.
-                    val currentText = uiState.textChunks.getOrNull(uiState.currentSentenceIndex)?.text
-                    val spokenVoice = if (uiState.ttsEngineId == EngineId.OFFLINE && currentText != null) {
-                        com.voxleaf.reader.tts.SherpaTtsEngine.spokenVoiceId(currentText, uiState.ttsVoice)
-                    } else {
-                        uiState.ttsVoice
-                    }
-                    val voiceName = uiState.availableVoices
-                        .firstOrNull { it.id == spokenVoice }
-                        ?.displayName
-                        ?: stringResource(com.voxleaf.reader.R.string.reader_default_voice)
-                    val availability = stringResource(
-                        if (uiState.ttsEngineId == EngineId.EDGE) {
-                            com.voxleaf.reader.R.string.reader_voice_online
-                        } else {
-                            com.voxleaf.reader.R.string.reader_voice_on_device
-                        }
-                    )
-                    val voiceLabel = stringResource(
-                        com.voxleaf.reader.R.string.reader_voice_status,
-                        voiceName,
-                        availability
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .toggleable(value = followReading, role = Role.Switch, onValueChange = onFollowChange)
+                    .testTag("reader_follow")
+            ) {
+                Text(
+                    stringResource(R.string.reader_follow),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (followReading) page.ink else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .background(
+                            if (followReading) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                            ControlShape
+                        )
+                        .border(
+                            1.dp,
+                            if (followReading) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                            ControlShape
+                        )
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun BarIcon(icon: ImageVector, description: Int, onClick: () -> Unit, tag: String = "") {
+    IconButton(onClick = onClick, modifier = Modifier.testTag(tag)) {
+        Icon(
+            icon,
+            contentDescription = stringResource(description),
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp)
+        )
+    }
+}
+
+@Composable
+private fun BookSearchSheet(chapters: List<Chapter>, onOpen: (BookSearchHit) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    // Null while nothing has been searched for yet, so "no matches" never shows before a search ran.
+    val hits by produceState<List<BookSearchHit>?>(null, chapters, query) {
+        value = if (query.trim().length < 2) {
+            null
+        } else {
+            delay(200)
+            withContext(Dispatchers.Default) { searchBook(chapters, query) }
+        }
+    }
+    Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.86f).padding(horizontal = 16.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text(stringResource(R.string.reader_search_book)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("reader_search_field")
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        val found = hits
+        if (found != null && found.isEmpty()) {
+            Text(
+                stringResource(R.string.reader_search_none, query.trim()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 12.dp)
+            )
+        }
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(found.orEmpty(), key = { "${it.chapterIndex}:${it.sentenceIndex}" }) { hit ->
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { onOpen(hit) }
+                        .padding(vertical = 12.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.reader_search_place, hit.chapterIndex + 1, hit.chapterTitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = when {
-                            uiState.isTtsPlaying -> stringResource(
-                                com.voxleaf.reader.R.string.reader_voice_playing,
-                                voiceLabel,
-                                uiState.currentSentenceIndex + 1
-                            )
-                            uiState.isTtsPaused -> stringResource(com.voxleaf.reader.R.string.reader_speech_paused)
-                            uiState.isAudiobookConverting -> uiState.ttsErrorMessage
-                                ?: stringResource(com.voxleaf.reader.R.string.reader_preparing_playback)
-                            uiState.isTtsPreparing -> stringResource(
-                                com.voxleaf.reader.R.string.reader_preparing_voice,
-                                voiceLabel
-                            )
-                            uiState.ttsErrorMessage != null -> uiState.ttsErrorMessage
-                            else -> voiceLabel
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = textColor.copy(alpha = 0.8f)
+                        hit.sentence,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReaderSerif),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            ChapterScrubber(
-                uiState = uiState,
-                textColor = textColor,
-                onSeekToSentence = onSeekToSentence
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            // One row, not two: transport and the secondary actions sat in separate rows, which put
-            // two bands of chrome under the text on a phone for six controls that fit on one line.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onSleepTimer) {
-                    Icon(Icons.Outlined.Bedtime, contentDescription = stringResource(com.voxleaf.reader.R.string.reader_sleep_timer), tint = textColor)
-                }
-                IconButton(onClick = onSkipBack) {
-                    Icon(Icons.Outlined.Replay10, contentDescription = stringResource(com.voxleaf.reader.R.string.reader_back_ten), tint = textColor)
-                }
-                // Main Play/Pause — Radiant Azure gradient circle with neon aura
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), CircleShape)
+        }
+    }
+}
+
+private val READING_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+
+internal fun speedLabel(rate: Float): String =
+    "%.2f".format(java.util.Locale.ROOT, rate).removeSuffix("0") + "×"
+
+@Composable
+internal fun ReaderPlayer(
+    uiState: ReaderUiState,
+    onAction: (ReaderUiAction) -> Unit,
+    onSleepTimer: () -> Unit,
+    onVoiceSettings: () -> Unit
+) {
+    val book = uiState.book ?: return
+    val progress = bookProgress(
+        uiState.currentChapterIndex, book.chapters.size, uiState.currentSentenceIndex, uiState.textChunks.size
+    )
+    val isPlaying = uiState.isTtsPlaying || uiState.isTtsPreparing
+    PlayerSurface(progress = progress) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .wrapContentWidth()
+                // Spread across a tablet, controls that belong together would sit inches apart.
+                .widthIn(max = 560.dp)
+        ) {
+            PlayerBookLine(
+                bookId = book.id,
+                title = book.title,
+                coverPath = book.coverImagePath,
+                line = when {
+                    uiState.isTtsPreparing -> stringResource(R.string.reader_preparing_playback)
+                    uiState.ttsErrorMessage != null -> uiState.ttsErrorMessage
+                    else -> stringResource(
+                        R.string.player_place, uiState.currentChapterIndex + 1, (progress * 100).toInt()
                     )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable(onClick = onPlayPause)
-                            .semantics { role = Role.Button }
-                            .testTag("tts_play_pause_button")
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.isTtsPlaying || (uiState.isTtsPreparing && !uiState.isAudiobookConverting)) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            contentDescription = stringResource(
-                                if (uiState.isTtsPlaying || (uiState.isTtsPreparing && !uiState.isAudiobookConverting)) {
-                                    com.voxleaf.reader.R.string.reader_pause_speech
-                                } else {
-                                    com.voxleaf.reader.R.string.reader_play_speech
-                                }
-                            ),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
+                },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
+            ) {
+                Text(
+                    stringResource(R.string.player_place_saved),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp))
+                        .padding(horizontal = 7.dp, vertical = 1.dp)
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                val chapter = uiState.currentChapterIndex
+                PlayerIcon(VoxIcons.PreviousChapter, R.string.reader_previous_chapter, enabled = chapter > 0) {
+                    onAction(ReaderUiAction.OnChangeChapter(chapter - 1))
                 }
-                IconButton(onClick = onSkipForward) {
-                    Icon(Icons.Outlined.Forward10, contentDescription = stringResource(com.voxleaf.reader.R.string.reader_forward_ten), tint = textColor)
+                SkipButton(forward = false) { onAction(ReaderUiAction.OnSkipBack) }
+                PlayerIcon(VoxIcons.Previous, R.string.reader_previous_sentence) {
+                    onAction(ReaderUiAction.OnPreviousSentence)
                 }
-                IconButton(onClick = onVoiceSettings) {
-                    Icon(Icons.Outlined.RecordVoiceOver, contentDescription = stringResource(com.voxleaf.reader.R.string.reader_voice_speed), tint = textColor)
+                PlayButton(
+                    isPlaying = isPlaying,
+                    description = stringResource(
+                        if (isPlaying) R.string.reader_pause_speech else R.string.reader_play_speech
+                    ),
+                    onClick = { onAction(ReaderUiAction.OnPlayPauseTts) },
+                    modifier = Modifier.testTag("tts_play_pause_button")
+                )
+                PlayerIcon(VoxIcons.Next, R.string.reader_next_sentence) {
+                    onAction(ReaderUiAction.OnNextSentence)
                 }
-                IconButton(onClick = onBookmark) {
-                    Icon(Icons.Outlined.BookmarkAdd, contentDescription = stringResource(com.voxleaf.reader.R.string.reader_bookmark), tint = textColor)
+                SkipButton(forward = true) { onAction(ReaderUiAction.OnSkipForward) }
+                PlayerIcon(
+                    VoxIcons.NextChapter,
+                    R.string.reader_next_chapter,
+                    enabled = chapter < book.chapters.lastIndex
+                ) { onAction(ReaderUiAction.OnChangeChapter(chapter + 1)) }
+            }
+            PlayerExtras(uiState, onAction, onSleepTimer, onVoiceSettings)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.PlayerIcon(
+    icon: ImageVector,
+    description: Int,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f)) {
+        Icon(icon, contentDescription = stringResource(description), modifier = Modifier.size(26.dp))
+    }
+}
+
+@Composable
+private fun RowScope.SkipButton(forward: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.weight(1f)) {
+        SkipSecondsIcon(
+            forward = forward,
+            seconds = SKIP_SECONDS,
+            description = stringResource(
+                if (forward) R.string.player_forward_seconds else R.string.player_back_seconds,
+                SKIP_SECONDS
+            )
+        )
+    }
+}
+
+/** Speed, sleep timer and voice, on the player's bottom line. */
+@Composable
+private fun PlayerExtras(
+    uiState: ReaderUiState,
+    onAction: (ReaderUiAction) -> Unit,
+    onSleepTimer: () -> Unit,
+    onVoiceSettings: () -> Unit
+) {
+    var speedsOpen by remember { mutableStateOf(false) }
+    val speed = speedLabel(uiState.ttsRate)
+    val speedDescription = stringResource(R.string.player_speed, speed)
+    // Chinese sentences are read by a Chinese voice whatever narrator is chosen, so the label names
+    // the voice actually speaking the current sentence.
+    val sentence = uiState.textChunks.getOrNull(uiState.currentSentenceIndex)?.text
+    val spokenVoice = if (uiState.ttsEngineId == EngineId.OFFLINE && sentence != null) {
+        SherpaTtsEngine.spokenVoiceId(sentence, uiState.ttsVoice)
+    } else {
+        uiState.ttsVoice
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 6.dp)
+    ) {
+        Box {
+            ExtraButton(
+                onClick = { speedsOpen = true },
+                modifier = Modifier.semantics { contentDescription = speedDescription }
+            ) {
+                Text(speed, style = MaterialTheme.typography.bodySmall)
+                Icon(VoxIcons.Down, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+            DropdownMenu(expanded = speedsOpen, onDismissRequest = { speedsOpen = false }) {
+                READING_SPEEDS.forEach { rate ->
+                    DropdownMenuItem(
+                        text = { Text(speedLabel(rate)) },
+                        onClick = {
+                            speedsOpen = false
+                            onAction(ReaderUiAction.OnSetTtsSpeed(rate))
+                        }
+                    )
                 }
             }
         }
-      }
+        ExtraButton(onClick = onSleepTimer) {
+            Icon(VoxIcons.Moon, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(
+                uiState.sleepTimerMinutes?.let { stringResource(R.string.player_timer_minutes, it) }
+                    ?: stringResource(R.string.reader_sleep_timer),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        ExtraButton(onClick = onVoiceSettings, modifier = Modifier.testTag("reader_voice_button")) {
+            Icon(
+                VoxIcons.Voice,
+                contentDescription = stringResource(R.string.reader_voice),
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                uiState.availableVoices.firstOrNull { it.id == spokenVoice }?.displayName
+                    ?: stringResource(R.string.reader_default_voice),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
+}
+
+@Composable
+private fun ExtraButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .then(modifier)
+    ) { content() }
 }

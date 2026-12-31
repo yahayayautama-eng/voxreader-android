@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Google Play build: Play Billing instead of HMS, and no online voice. -->
+    <string name="pro_unavailable">Google Play can\'t take a purchase right now. Check that you are signed in to the Play Store and try again.</string>
+    <string name="st_pro_restore_subtitle">Bought Pro before with this Google account? Check again.</string>
+    <string name="st_pro_not_found">No Pro purchase found for this Google account</string>
+    <string name="about_privacy_body">Documents, camera OCR, reading progress, bookmarks, highlights, and listening history stay on this device. Speech is generated on the device, and no text is sent anywhere.</string>
+    <string name="pro_store_note">Google Play shows the price and takes the payment.</string>
+</resources>

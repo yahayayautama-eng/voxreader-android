@@ -18,4 +18,5 @@ sealed interface Screen {
     @Serializable data object Settings : Screen
     @Serializable data object Stats : Screen
     @Serializable data object About : Screen
+    @Serializable data object Pro : Screen
 }

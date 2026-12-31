@@ -3,50 +3,31 @@ package com.voxleaf.reader.core.ui.components
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.em
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.voxleaf.reader.ui.theme.PaleGreen
+import com.voxleaf.reader.ui.theme.ReaderSerif
 import com.voxleaf.reader.ui.theme.SpineColor
-import com.voxleaf.reader.ui.theme.BrandItalic
 
-/**
- * A book rendered as a shelf spine: flat identity color, serif drop-cap, and a progress ribbon pinned
- * to the bottom edge. Extracted cover art wins when a book has it; everything else still reads as
- * designed rather than as a missing asset.
- */
-/** Key for the spine -> details cover container transform. Same book, same key, both screens. */
+/** Key for the shelf -> details cover container transform. Same book, same key, both screens. */
 fun bookCoverSharedKey(bookId: String) = "book-cover-$bookId"
 
+/**
+ * A book's cover: its own art when it has some, otherwise a flat tile in the book's colour with its
+ * initials, the way the Windows library draws it.
+ */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun BookSpine(
@@ -54,10 +35,7 @@ fun BookSpine(
     bookId: String,
     modifier: Modifier = Modifier,
     coverPath: String? = null,
-    progress: Float = 0f,
-    showTitle: Boolean = true,
-    initialSize: TextUnit = 26.sp,
-    cornerRadius: Int = 8,
+    cornerRadius: Int = 4,
     sharedScope: SharedTransitionScope? = null,
     animatedScope: AnimatedVisibilityScope? = null
 ) {
@@ -82,98 +60,28 @@ fun BookSpine(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            // Extracted page scans are near-white and glare off a dark shelf; a scrim seats them with the spines.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.10f),
-                            0.55f to Color.Black.copy(alpha = 0.18f),
-                            1f to Color.Black.copy(alpha = 0.42f)
-                        )
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
-            )
         } else {
-            SpineFace(title = title, spine = spine, showTitle = showTitle, initialSize = initialSize)
-        }
-        ProgressRibbon(progress)
-    }
-}
-
-@Composable
-private fun SpineFace(
-    title: String,
-    spine: SpineColor,
-    showTitle: Boolean,
-    initialSize: TextUnit
-) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(8.dp),
-        verticalArrangement = if (showTitle) Arrangement.SpaceBetween else Arrangement.Center,
-        horizontalAlignment = if (showTitle) Alignment.Start else Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-            fontFamily = BrandItalic,
-            fontStyle = FontStyle.Italic,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = initialSize,
-            color = spine.onFill.copy(alpha = 0.86f),
-            maxLines = 1
-        )
-        if (showTitle) {
-            Text(
-                text = title.trim().uppercase(),
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
-                letterSpacing = 0.02.em,
-                color = spine.onFill,
-                // Font scaling can push a long title past the cell; clamping keeps the spine intact.
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val fontSize = with(LocalDensity.current) { (maxWidth * 0.38f).toSp() }
+                Text(
+                    text = bookInitials(title),
+                    fontFamily = ReaderSerif,
+                    fontSize = fontSize,
+                    color = spine.onFill,
+                    maxLines = 1,
+                    // Decoration: the title is always beside it.
+                    modifier = Modifier.clearAndSetSemantics { }
+                )
+            }
         }
     }
 }
 
-@Composable
-private fun BoxScope.ProgressRibbon(progress: Float) {
-    val clamped = progress.coerceIn(0f, 1f)
-    if (clamped <= 0f) return
-    // Progress changes while you listen; growing the ribbon reads as advancement, snapping reads as a glitch.
-    val animated by animateFloatAsState(
-        targetValue = clamped,
-        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
-        label = "ribbon"
-    )
-    Box(
-        modifier = Modifier
-            .align(Alignment.BottomStart)
-            .fillMaxWidth(animated)
-            .height(3.dp)
-            .background(PaleGreen)
-    )
-}
+private val SMALL_WORDS = setOf("a", "an", "and", "the", "of", "in", "on", "to", "for", "or")
 
-/** Small leading spine used in list rows and the now-listening card, where the title lives beside it. */
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-fun BookSpineThumb(
-    title: String,
-    bookId: String,
-    modifier: Modifier = Modifier,
-    coverPath: String? = null,
-    progress: Float = 0f
-) = BookSpine(
-    title = title,
-    bookId = bookId,
-    modifier = modifier,
-    coverPath = coverPath,
-    progress = progress,
-    showTitle = false,
-    initialSize = 24.sp,
-    cornerRadius = 6
-)
+/** Up to two initials, skipping small words unless the title has nothing else. Same rule as on Windows. */
+internal fun bookInitials(title: String): String {
+    val words = title.split(Regex("[^\\p{L}\\p{N}']+")).filter { it.any(Char::isLetterOrDigit) }
+    val telling = words.filterNot { it.lowercase() in SMALL_WORDS }.ifEmpty { words }
+    return telling.take(2).joinToString("") { it.first(Char::isLetterOrDigit).uppercase() }.ifEmpty { "?" }
+}

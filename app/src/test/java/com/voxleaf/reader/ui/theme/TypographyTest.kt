@@ -8,7 +8,7 @@ import org.junit.Test
 class TypographyTest {
 
     @Test
-    fun materialUiRoles_useInter() {
+    fun materialUiRoles_useTheInterfaceFace() {
         assertEquals(UiSans, Typography.bodyLarge.fontFamily)
         assertEquals(UiSans, Typography.titleMedium.fontFamily)
         assertEquals(UiSans, Typography.labelLarge.fontFamily)

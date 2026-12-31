@@ -35,12 +35,16 @@ android {
 
   flavorDimensions += "store"
   productFlavors {
-    // Google Play: the voices arrive through the install-time asset pack.
+    // Google Play: the voices arrive through the install-time asset pack. The online voice stays
+    // off, so no book text leaves the phone.
     create("google") {
       dimension = "store"
-      buildConfigField("boolean", "ONLINE_VOICES", "true")
+      buildConfigField("boolean", "ONLINE_VOICES", "false")
       buildConfigField("boolean", "REQUIRE_PRIVACY_CONSENT", "false")
-      buildConfigField("int", "DAILY_LISTEN_LIMIT_SECONDS", "0")
+      // The Windows app's eleven English voices (scripts/fetch-kokoro.sh en). No Chinese reading.
+      buildConfigField("boolean", "WINDOWS_VOICES", "true")
+      // Free tier: 1 hour of listening per local calendar day; the Pro unlock removes it.
+      buildConfigField("int", "DAILY_LISTEN_LIMIT_SECONDS", "3600")
     }
     // AppGallery and the Chinese Android stores install plain APKs, which never contain asset
     // packs, so the voices are packed into the APK itself (see sourceSets). Ship this flavor with
@@ -50,6 +54,7 @@ android {
       dimension = "store"
       buildConfigField("boolean", "ONLINE_VOICES", "false")
       buildConfigField("boolean", "REQUIRE_PRIVACY_CONSENT", "true")
+      buildConfigField("boolean", "WINDOWS_VOICES", "false")
       // Free tier: 1 hour of listening per local calendar day; the Pro unlock (HMS IAP) removes it.
       // 0 means no limit.
       buildConfigField("int", "DAILY_LISTEN_LIMIT_SECONDS", "3600")
@@ -133,6 +138,7 @@ ksp {
 
 dependencies {
   "huaweiImplementation"(libs.hms.iap)
+  "googleImplementation"(libs.play.billing)
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.compose.material.icons.core)

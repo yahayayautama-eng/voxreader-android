@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Google Play build: Play Billing instead of HMS, and no online voice. -->
+    <string name="pro_unavailable">Google Play 目前無法完成購買。請確認已登入 Play 商店，然後再試一次。</string>
+    <string name="st_pro_restore_subtitle">以前用此 Google 帳號購買過 Pro？重新檢查。</string>
+    <string name="st_pro_not_found">此 Google 帳號沒有 Pro 購買紀錄</string>
+    <string name="about_privacy_body">文件、相機文字辨識、閱讀進度、書籤、標示和收聽紀錄都保留在本裝置上。語音在裝置上產生，不會傳送任何文字。</string>
+    <string name="pro_store_note">價格和付款由 Google Play 處理。</string>
+</resources>
