@@ -38,11 +38,39 @@ tap "Library"
 tap "Paste text"; shot 6-paste
 tap "Text to read"
 adb shell input text "'This%sis%sthe%sfirst%ssentence%sof%sthe%stest.%sHere%sis%sa%ssecond%sone,%sa%slittle%slonger%sthan%sthe%sfirst.%sThe%sthird%sone%sends%sit.%sA%sfourth%sis%shere%stoo.'"
-sleep 8
+sleep 30
 tap "Add to library"; sleep 8; shot 7-book
-tap "Start listening"; sleep 12; shot 8-reading
-sleep 12; shot 9-reading-later
-adb shell dumpsys media_session | grep -E "state=PlaybackState|description=" | head -4
+tap "Start listening"
+# An emulator translates the voice engine's phone code, so the first sentence takes far longer here
+# than on a phone. Wait for real playback, then keep a copy of what was spoken.
+FROM=$SECONDS
+until adb shell dumpsys media_session | grep -q "state=PLAYING(3)"; do
+  if [ $((SECONDS - FROM)) -gt 180 ]; then echo "The voice never started"; touch phone/missing; break; fi
+  sleep 2
+done
+echo "voice started after $((SECONDS - FROM)) s"
+shot 8-reading
+for i in 1 2 3 4 5 6; do
+  for f in $(adb shell run-as "$APP" find . -name "'audio-*.wav'" | tr -d '\r'); do
+    adb exec-out run-as "$APP" cat "$f" > "phone/$(basename "$f")"
+  done
+  sleep 5
+done
+shot 9-reading-later
+python3 - <<'PY'
+import array, glob, sys, wave
+files = sorted(glob.glob('phone/audio-*.wav'), key=lambda f: int(f.split('-')[1][:-4]))
+heard = 0
+for f in files:
+    try:
+        w = wave.open(f); a = array.array('h', w.readframes(w.getnframes()))
+    except Exception as e:
+        print(f, 'incomplete copy', e); continue
+    loud = (sum(x * x for x in a) / max(1, len(a))) ** 0.5
+    heard += loud > 200
+    print(f"{f}: {len(a) / w.getframerate():.1f} s at {w.getframerate()} Hz, loudness {loud:.0f}")
+if not heard: print('No speech was made'); open('phone/missing', 'w').close()
+PY
 adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 3; shot 10-library-after
 adb logcat -d > phone/logcat.txt
 echo "--- app log"

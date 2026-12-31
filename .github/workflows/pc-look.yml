@@ -105,5 +105,5 @@ jobs:
         if: always()
         run: |
           echo "SCREENS-BEGIN"
-          tar -cz phone/*.png | base64 -w 4000 || true
+          tar -cz phone/*.png phone/*.wav | base64 -w 4000 || true
           echo "SCREENS-END"
