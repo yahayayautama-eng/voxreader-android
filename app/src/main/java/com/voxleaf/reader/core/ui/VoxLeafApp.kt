@@ -140,6 +140,7 @@ fun VoxLeafApp(
                 },
                 bottomBar = {
                     Column {
+                        val showTabs = isTopLevelDestination && navigationChrome == NavigationChrome.BOTTOM_BAR
                         // Hidden on the Reader itself, which already has its own full player bar.
                         if (!isReaderScreen) {
                             androidx.compose.foundation.layout.Box(
@@ -150,11 +151,15 @@ fun VoxLeafApp(
                                     onNavigateToReader = { bookId, chapterIndex, sentenceIndex ->
                                         navController.navigate(Screen.Reader(bookId, chapterIndex, sentenceIndex))
                                     },
-                                    modifier = Modifier.widthIn(max = ShellPlayerMaxWidth)
+                                    // Without the tabs under it, the strip itself keeps clear of the phone's own bottom line.
+                                    modifier = Modifier.widthIn(max = ShellPlayerMaxWidth).then(
+                                        if (showTabs) Modifier
+                                        else Modifier.background(MaterialTheme.colorScheme.surfaceContainer).navigationBarsPadding()
+                                    )
                                 )
                             }
                         }
-                        if (isTopLevelDestination && navigationChrome == NavigationChrome.BOTTOM_BAR) {
+                        if (showTabs) {
                             VoxLeafBottomBar(navController = navController, currentRoute = currentRoute)
                         }
                     }
