@@ -38,6 +38,26 @@ jobs:
           name: screens
           path: app/build/outputs/roborazzi
           if-no-files-found: ignore
+      # The same pictures in the log, for reviewing where artifact downloads are blocked.
+      - name: Screens as text
+        if: always()
+        run: |
+          echo "SCREENS-BEGIN"
+          tar -cz -C app/build/outputs roborazzi | base64 -w 4000 || true
+          echo "SCREENS-END"
+
+  huawei:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Huawei unit tests
+        run: bash ./gradlew --no-configuration-cache :app:testHuaweiDebugUnitTest --continue
 
   apk:
     runs-on: ubuntu-latest

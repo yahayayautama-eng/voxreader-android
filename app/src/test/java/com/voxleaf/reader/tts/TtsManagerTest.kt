@@ -192,7 +192,7 @@ class TtsManagerTest {
         // Deliberately no advanceUntilIdle: this is the in-flight window.
 
         assertEquals(EngineId.OFFLINE, manager.state.value.engineId)
-        assertEquals("sherpa:libritts:79", manager.state.value.selectedVoicePath)
+        assertEquals(SherpaTtsEngine.DEFAULT_VOICE, manager.state.value.selectedVoicePath)
         assertTrue(manager.state.value.isLoadingVoices)
 
         advanceUntilIdle()
