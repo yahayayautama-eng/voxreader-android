@@ -78,8 +78,11 @@ fun VoxLeafApp(
     var pastedUris by remember { mutableStateOf(emptyList<String>()) }
     val sharedUris = openedUris + pastedUris
 
-    LaunchedEffect(sharedUris) {
-        if (sharedUris.isNotEmpty()) {
+    // Not before the opening screen has gone: on its way out it puts the library in place of everything
+    // above it, which used to close the import of a file opened from another app before it began.
+    val hasOpened = currentRoute != null && !currentRoute.contains(Screen.Splash::class.qualifiedName!!)
+    LaunchedEffect(sharedUris, hasOpened) {
+        if (sharedUris.isNotEmpty() && hasOpened) {
             navController.navigate(Screen.Import) { launchSingleTop = true }
         }
     }
