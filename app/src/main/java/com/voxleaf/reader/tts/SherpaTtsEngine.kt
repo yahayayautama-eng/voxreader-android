@@ -12,8 +12,6 @@ import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -47,7 +45,7 @@ class SherpaTtsEngine @Inject constructor(
     private val legacyKokoroDir = File(runtimeDir, KOKORO_DIR)
     private val liveOutputDir = File(context.filesDir, "sherpa-playback")
 
-    private val synthesis = Semaphore(2)
+    private val turns = SpeechTurns()
     private val cache = SpeechCache(File(context.cacheDir, "speech"))
     private val loaded = arrayOfNulls<OfflineTts>(VoiceModel.entries.size)
     private val failed = BooleanArray(VoiceModel.entries.size)
@@ -98,16 +96,18 @@ class SherpaTtsEngine @Inject constructor(
         withContext(Dispatchers.IO) {
             val route = route(text, voiceId)
             val key = "$MODEL_VERSION|$route|$speed|$text"
-            val copy = File(liveOutputDir, "audio-${System.nanoTime()}.wav")
-            if (cache.copyTo(key, copy)) return@withContext copy
-            // The model can't be interrupted, so a sentence that was skipped is finished anyway. Two at
-            // a time lets the one now wanted start beside it; without a limit, skipping quickly left a
-            // whole row of them, each slowing the only one still wanted.
-            synthesis.withPermit {
-                val file = generate(text, voiceId, speed, liveOutputDir) ?: return@withPermit null
-                cache.save(key, file)
-                if (isActive) file else null.also { file.delete() }
-            }
+            turns.take(
+                key = key,
+                kept = {
+                    val copy = File(liveOutputDir, "audio-${System.nanoTime()}.wav")
+                    copy.takeIf { cache.copyTo(key, it) }
+                },
+                make = {
+                    val file = generate(text, voiceId, speed, liveOutputDir)
+                    if (file != null) cache.save(key, file)
+                    if (isActive) file else null.also { file?.delete() }
+                }
+            )
         }
 
     override suspend fun prepare(voiceId: String, load: Boolean) = withContext(Dispatchers.IO) {

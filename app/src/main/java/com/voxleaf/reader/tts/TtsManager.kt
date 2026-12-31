@@ -659,6 +659,10 @@ class TtsManager @Inject constructor(
                 val engine = activeEngine()
                 var audioFile: java.io.File? = null
                 if (TtsTextParser.isSpeakable(text)) {
+                    // Should Next lead to the sentence being made right now, it is cut the same way there
+                    // and that work is used. A long one is quicker to start again with a short piece.
+                    val sentence = pieces[index].first
+                    if (text.length <= SHORT_PIECE && pieces.count { it.first == sentence } == 1) cuts[sentence] = listOf(text)
                     audioFile = synthesize(engine, text, _state.value.selectedVoicePath)
                     // A network drop mid-chapter used to just kill playback outright. The offline voice
                     // is always bundled, so falling back to it for this one sentence keeps audio going
@@ -862,6 +866,7 @@ class TtsManager @Inject constructor(
         const val TAG = "TtsManager"
 
         /** One unreadable line is normal in a PDF; this many together means the voice itself is broken. */
+        private const val SHORT_PIECE = 90
         const val MAX_FAILURES_IN_A_ROW = 3
 
         /**
