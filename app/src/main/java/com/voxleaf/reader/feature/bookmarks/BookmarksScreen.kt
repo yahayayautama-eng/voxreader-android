@@ -526,7 +526,7 @@ private fun SavedItemsList(
                 }
             ),
             message = stringResource(R.string.saved_items_no_results_message),
-            icon = Icons.Outlined.Search,
+            icon = VoxIcons.Search,
             modifier = Modifier.fillMaxSize()
         )
         showingBookmarks -> BookmarkList(uiState.bookmarkShelves, onNavigateToReader, onDeleteBookmark)
