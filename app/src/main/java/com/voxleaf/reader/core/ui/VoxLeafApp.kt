@@ -2,6 +2,7 @@ package com.voxleaf.reader.core.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.HorizontalDivider
@@ -31,6 +32,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -107,6 +109,8 @@ fun VoxLeafApp(
             }
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
+                // The reader paints its own page colour up to the edges, so it does its own spacing.
+                contentWindowInsets = if (isReaderScreen) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
                 topBar = {
                     if (isTopLevelDestination) {
                         BrandBar()

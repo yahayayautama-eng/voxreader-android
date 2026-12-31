@@ -23,6 +23,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -48,6 +50,7 @@ class ReaderViewModel @Inject constructor(
 
     private var sentences: List<String> = emptyList()
     private var highlightsJob: Job? = null
+    private var startedOnOpen = false
     private var allHighlights: List<Highlight> = emptyList()
 
     init {
@@ -184,7 +187,7 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    fun loadBook(bookId: String, bookmarkChapterIndex: Int? = null, bookmarkSentenceIndex: Int? = null) {
+    fun loadBook(bookId: String, bookmarkChapterIndex: Int? = null, bookmarkSentenceIndex: Int? = null, listen: Boolean = false) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val book = bookRepository.getBookById(bookId)
@@ -210,9 +213,28 @@ class ReaderViewModel @Inject constructor(
                     )
                 }
                 followPlaybackChapter(ttsManager.state.value.nowPlaying)
+                startOnOpen(book, listen)
             } else {
                 _uiState.update { it.copy(isLoading = false, errorMessage = context.getString(R.string.book_not_found)) }
             }
+        }
+    }
+
+    /** Starts the voice once per opening: turning the phone reloads the book and must not restart it. */
+    private suspend fun startOnOpen(book: com.voxleaf.reader.domain.repository.Book, listen: Boolean) {
+        if (startedOnOpen) return
+        startedOnOpen = true
+        if (!listen && appSettingsManager.autoPlayFlow.firstOrNull() != true) return
+        // The saved voice arrives with the voice list; starting earlier would open in the default one.
+        val tts = withTimeoutOrNull(VOICE_WAIT_MS) { ttsManager.state.first { !it.isLoadingVoices } }
+            ?: ttsManager.state.value
+        val thisBook = tts.nowPlaying?.bookId == book.id
+        when {
+            thisBook && tts.isPaused -> ttsManager.resume()
+            thisBook && (tts.isSpeaking || tts.isPreparing) -> Unit
+            // The setting never interrupts another book; a listen button is a request to switch.
+            !listen && tts.nowPlaying != null -> Unit
+            else -> playBook(book, _uiState.value.currentChapterIndex, _uiState.value.currentSentenceIndex)
         }
     }
 
@@ -445,5 +467,6 @@ class ReaderViewModel @Inject constructor(
     companion object {
         /** The number drawn inside the player's back and forward arrows. */
         const val SKIP_SECONDS = 15
+        private const val VOICE_WAIT_MS = 5_000L
     }
 }

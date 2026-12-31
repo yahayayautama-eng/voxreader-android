@@ -38,7 +38,7 @@ tap "Library"
 tap "Paste text"; shot 6-paste
 tap "Text to read"
 adb shell input text "'This%sis%sthe%sfirst%ssentence%sof%sthe%stest.%sHere%sis%sa%ssecond%sone,%sa%slittle%slonger%sthan%sthe%sfirst.%sThe%sthird%sone%sends%sit.%sA%sfourth%sis%shere%stoo.'"
-sleep 2
+sleep 8
 tap "Add to library"; sleep 8; shot 7-book
 tap "Start listening"; sleep 12; shot 8-reading
 sleep 12; shot 9-reading-later

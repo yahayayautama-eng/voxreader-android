@@ -118,6 +118,36 @@ class ReaderViewModelTest {
         coVerify { bookRepository.updateBookProgress("1", 0, 1) }
     }
 
+    private fun openBook(listen: Boolean): ReaderViewModel {
+        val chapter = Chapter(1, "Chapter 1", "First sentence. Second sentence.", 1)
+        coEvery { bookRepository.getBookById("1") } returns Book("1", "Title", "Author", chapters = listOf(chapter))
+        return ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, listeningTracker, mockk(relaxed = true))
+            .also { it.loadBook("1", listen = listen) }
+    }
+
+    @Test
+    fun `a listen button starts the voice once, even if the book reloads`() = runTest(testDispatcher) {
+        val viewModel = openBook(listen = true)
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.loadBook("1", listen = true)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        verify(exactly = 1) { ttsManager.speakChapters(any(), any(), any()) }
+    }
+
+    @Test
+    fun `opening a book stays quiet unless the setting is on`() = runTest(testDispatcher) {
+        every { appSettingsManager.autoPlayFlow } returns MutableStateFlow(false)
+        openBook(listen = false)
+        testDispatcher.scheduler.advanceUntilIdle()
+        verify(exactly = 0) { ttsManager.speakChapters(any(), any(), any()) }
+
+        every { appSettingsManager.autoPlayFlow } returns MutableStateFlow(true)
+        openBook(listen = false)
+        testDispatcher.scheduler.advanceUntilIdle()
+        verify(exactly = 1) { ttsManager.speakChapters(any(), any(), any()) }
+    }
+
     @Test
     fun `play action streams immediately`() = runTest(testDispatcher) {
         val chapter = Chapter(1, "Chapter 1", "First sentence. Second sentence.", 1)

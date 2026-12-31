@@ -107,7 +107,7 @@ fun VoxLeafNavGraph(
                     sharedScope = this@SharedTransitionLayout,
                     animatedScope = this,
                     onNavigateToReader = { id, chapterIndex ->
-                        navController.navigate(Screen.Reader(bookId = id, chapterIndex = chapterIndex))
+                        navController.navigate(Screen.Reader(bookId = id, chapterIndex = chapterIndex, listen = chapterIndex == null))
                     },
                     onNavigateToBookmarks = {
                         navController.navigate(Screen.Bookmarks)
@@ -130,6 +130,7 @@ fun VoxLeafNavGraph(
                     bookId = reader.bookId,
                     bookmarkChapterIndex = reader.chapterIndex,
                     bookmarkSentenceIndex = reader.sentenceIndex,
+                    listen = reader.listen,
                     onNavigateBack = { navController.navigateUp() },
                     onNavigateToPro = { navController.navigate(Screen.Pro) }
                 )

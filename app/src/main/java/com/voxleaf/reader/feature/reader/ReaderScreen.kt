@@ -145,12 +145,13 @@ fun ReaderScreen(
     bookId: String,
     bookmarkChapterIndex: Int? = null,
     bookmarkSentenceIndex: Int? = null,
+    listen: Boolean = false,
     onNavigateBack: () -> Unit = {},
     onNavigateToPro: () -> Unit = {},
     viewModel: ReaderViewModel = hiltViewModel()
 ) {
     LaunchedEffect(bookId, bookmarkChapterIndex, bookmarkSentenceIndex) {
-        viewModel.loadBook(bookId, bookmarkChapterIndex, bookmarkSentenceIndex)
+        viewModel.loadBook(bookId, bookmarkChapterIndex, bookmarkSentenceIndex, listen)
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isPro by viewModel.isPro.collectAsStateWithLifecycle(initialValue = true)
