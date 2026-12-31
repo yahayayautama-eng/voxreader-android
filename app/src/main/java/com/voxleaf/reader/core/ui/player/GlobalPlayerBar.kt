@@ -1,5 +1,6 @@
 package com.voxleaf.reader.core.ui.player
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -194,6 +195,7 @@ internal fun PlayerSurface(progress: Float, modifier: Modifier = Modifier, conte
 }
 
 /** Small cover, book title in the book face, and one line beneath it. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun PlayerBookLine(
     bookId: String,

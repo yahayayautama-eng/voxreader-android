@@ -493,6 +493,7 @@ private fun QuietLabel(text: String, modifier: Modifier = Modifier) = Text(
     modifier = modifier
 )
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ContinueReading(book: Book, onAction: (LibraryUiAction) -> Unit, onResume: (String) -> Unit) {
     Column(

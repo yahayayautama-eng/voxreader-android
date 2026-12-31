@@ -129,9 +129,7 @@ fun BookDetailsScreen(
                                 title = book.title,
                                 bookId = book.id,
                                 coverPath = book.coverImagePath,
-                                showTitle = false,
-                                initialSize = 56.sp,
-                                cornerRadius = 10,
+                                cornerRadius = 6,
                                 sharedScope = sharedScope,
                                 animatedScope = animatedScope,
                                 modifier = Modifier.width(120.dp).height(170.dp)

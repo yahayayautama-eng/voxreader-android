@@ -157,7 +157,7 @@ fun ReaderScreen(
     ReaderScreenContent(
         uiState = uiState,
         isPro = isPro,
-        onAction = onAction,
+        onAction = viewModel::handleAction,
         onRetry = { viewModel.loadBook(bookId, bookmarkChapterIndex, bookmarkSentenceIndex) },
         onNavigateBack = onNavigateBack,
         onNavigateToPro = onNavigateToPro
