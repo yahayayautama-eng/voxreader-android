@@ -92,9 +92,9 @@
     <string name="settings_export_backup">导出本地备份</string>
     <string name="settings_export_backup_summary">保存书籍、文本、进度、书签、高亮和收听记录。不包含原始文件和封面文件。</string>
     <string name="settings_restore_backup">恢复本地备份</string>
-    <string name="settings_restore_backup_summary">校验后合并 Vox Reader 备份。编号相同的文档会被替换，其他文档保持不变。</string>
+    <string name="settings_restore_backup_summary">添加 Vox Reader 备份中此手机没有的书，已有的书保持不变。</string>
     <string name="settings_restore_title">恢复此备份？</string>
-    <string name="settings_restore_message">更改数据库前会先校验备份。编号相同的文档将在一次事务中被替换，其他文档保持不变。</string>
+    <string name="settings_restore_message">此手机上没有的书会连同书签一起添加。已有的书会保留正文，并采用较新的阅读位置。</string>
     <string name="settings_restore_confirm">恢复</string>
     <string name="settings_backup_cancel">取消</string>
     <string name="settings_backup_filename">vox-reader-backup.json</string>
@@ -484,6 +484,8 @@
     <string name="library_paste_title">标题</string>
     <string name="library_paste_body">要朗读的文字</string>
     <string name="library_paste_add">加入书库</string>
+    <string name="share_only_link">这只是网页链接。请分享文字本身或文件。</string>
+    <string name="share_untitled">分享的文字</string>
     <string name="library_paste_untitled">粘贴的文字</string>
     <string name="player_place">第 %1$d 章 · 全书 %2$d%%</string>
     <string name="player_place_saved">已保存位置</string>

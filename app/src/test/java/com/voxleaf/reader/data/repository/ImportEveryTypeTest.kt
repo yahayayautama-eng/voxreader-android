@@ -144,6 +144,8 @@ class ImportEveryTypeTest {
         books.updateBookProgress(lost, 0, 1)
         database.bookmarkDao().insertBookmarks(listOf(BookmarkEntity("m", lost, 0, 1, "One", "The river rose.", 1L, "note")))
         database.listeningDao().insertListeningDays(listOf(ListeningDayEntity("2026-12-30", kept, 60)))
+        // A chapter without a name used to stop the whole backup.
+        database.openHelper.writableDatabase.execSQL("UPDATE sections SET title = ' ' WHERE bookId = ?", arrayOf(kept))
 
         val file = Uri.parse("content://files/backup.json")
         val written = ByteArrayOutputStream()

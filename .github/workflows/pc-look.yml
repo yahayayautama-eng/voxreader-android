@@ -156,7 +156,7 @@ jobs:
       matrix:
         # The first test app had the faults, so it shows the check can find them, and gives the
         # "before" times.
-        check: [walk, faults, faults-before, wide]
+        check: [walk, faults, faults-before, wide, rest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -179,6 +179,7 @@ jobs:
             walk) bash scripts/phone-check.sh apk/*.apk ;;
             faults) bash scripts/phone-faults.sh apk/*.apk ;;
             wide) bash scripts/phone-wide.sh apk/*.apk ;;
+            rest) bash scripts/phone-rest.sh apk/*.apk ;;
             faults-before)
               bash scripts/phone-faults.sh apk/*.apk || echo "The first test app has these faults, as expected." ;;
           esac
@@ -188,5 +189,5 @@ jobs:
           echo "SCREENS-BEGIN"
           python3 -m pip -q install pillow >/dev/null 2>&1 || true
           python3 -c "import glob; from PIL import Image; [Image.open(f).convert('RGB').resize((540,1200)).quantize(64).save(f) for f in glob.glob('phone/*.png')]" || true
-          tar -cz phone/*.png phone/*.wav | base64 -w 4000 || true
+          tar -cz $(ls phone/*.png phone/*.wav 2>/dev/null) | base64 -w 4000 || true
           echo "SCREENS-END"

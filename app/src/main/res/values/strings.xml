@@ -93,9 +93,9 @@
     <string name="settings_export_backup">Export local backup</string>
     <string name="settings_export_backup_summary">Saves books, text, progress, bookmarks, highlights, and listening history. Original source and cover files are not included.</string>
     <string name="settings_restore_backup">Restore local backup</string>
-    <string name="settings_restore_backup_summary">Validates and atomically merges a Vox Reader backup. Matching document IDs are replaced; other documents remain.</string>
+    <string name="settings_restore_backup_summary">Adds the books in a Vox Reader backup that are not on this phone. Books you already have stay as they are.</string>
     <string name="settings_restore_title">Restore this backup?</string>
-    <string name="settings_restore_message">The backup is validated before any database change. Matching documents are replaced in one transaction; unrelated documents remain.</string>
+    <string name="settings_restore_message">Books that are not on this phone are added, with their bookmarks. Books you already have keep their text and the later of the two reading places.</string>
     <string name="settings_restore_confirm">Restore</string>
     <string name="settings_backup_cancel">Cancel</string>
     <string name="settings_backup_filename">vox-reader-backup.json</string>
@@ -498,6 +498,8 @@
     <string name="library_paste_title">Title</string>
     <string name="library_paste_body">Text to read</string>
     <string name="library_paste_add">Add to library</string>
+    <string name="share_only_link">That is a link to a page. Share the words themselves, or a file.</string>
+    <string name="share_untitled">Shared text</string>
     <string name="library_paste_untitled">Pasted text</string>
     <string name="player_place">Chapter %1$d · %2$d%% of book</string>
     <string name="player_place_saved">Place saved</string>

@@ -235,7 +235,7 @@ fun SettingsScreen(
             onLineSpacing = { viewModel.setReaderLineSpacing(it) },
             onHideInRecents = { viewModel.setHideContentInRecents(it) },
             onBackUp = { exportLauncher.launch(backupFilename) },
-            onRestore = { restoreLauncher.launch(arrayOf("application/json", "text/plain")) }
+            onRestore = { restoreLauncher.launch(BACKUP_TYPES) }
         )
     )
 
@@ -626,3 +626,6 @@ private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
         )
     }
 }
+
+// Older phones and some cloud drives do not know a .json file by its type, and the picker then greys it out.
+private val BACKUP_TYPES = arrayOf("application/json", "text/plain", "application/octet-stream")

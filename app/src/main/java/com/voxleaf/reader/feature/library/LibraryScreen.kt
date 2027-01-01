@@ -864,7 +864,7 @@ private fun PasteTextDialog(onDismiss: () -> Unit, onAdd: (title: String, text: 
 }
 
 /** Pasted text goes through the ordinary document import, so it needs a file with a readable name. */
-private suspend fun savePastedText(context: Context, title: String, text: String): String =
+internal suspend fun savePastedText(context: Context, title: String, text: String): String =
     withContext(Dispatchers.IO) {
         val folder = File(context.cacheDir, "pasted").apply {
             deleteRecursively()

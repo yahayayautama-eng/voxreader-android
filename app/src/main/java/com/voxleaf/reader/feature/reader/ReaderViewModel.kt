@@ -324,16 +324,16 @@ class ReaderViewModel @Inject constructor(
             is ReaderUiAction.OnAddBookmark -> {
                 val state = _uiState.value
                 val book = state.book ?: return
-                val chapter = state.currentChapter ?: return
-                val currentText = sentences.getOrNull(state.currentSentenceIndex)
+                val chapter = book.chapters.getOrNull(action.chapterIndex) ?: return
+                val currentText = TtsTextParser.sentences(chapter.content).getOrNull(action.sentenceIndex)
                     ?: chapter.content.take(120)
 
                 viewModelScope.launch {
                     val bookmark = Bookmark(
                         id = "bm_${System.currentTimeMillis()}",
                         bookId = book.id,
-                        chapterIndex = state.currentChapterIndex,
-                        sentenceIndex = state.currentSentenceIndex,
+                        chapterIndex = action.chapterIndex,
+                        sentenceIndex = action.sentenceIndex,
                         chapterTitle = chapter.title,
                         textSnippet = currentText,
                         note = action.note.ifBlank { null }
@@ -346,35 +346,37 @@ class ReaderViewModel @Inject constructor(
             }
             is ReaderUiAction.OnStartMarking -> {
                 val index = action.sentenceIndex.takeIf { it in sentences.indices } ?: return
-                _uiState.update { it.copy(markingSentenceIndex = index) }
+                _uiState.update {
+                    val title = it.currentChapter?.title.orEmpty()
+                    it.copy(
+                        marking = MarkedSentence(it.currentChapterIndex, index, title, sentences[index], it.chapterHighlights[index])
+                    )
+                }
             }
             ReaderUiAction.OnDismissMarking -> {
-                _uiState.update { it.copy(markingSentenceIndex = null) }
+                _uiState.update { it.copy(marking = null) }
             }
             is ReaderUiAction.OnSaveHighlight -> {
                 val state = _uiState.value
                 val book = state.book ?: return
-                val chapter = state.currentChapter ?: return
-                val sentenceIndex = state.markingSentenceIndex ?: return
-                val text = sentences.getOrNull(sentenceIndex) ?: return
-                val existing = state.chapterHighlights[sentenceIndex]
+                val marked = state.marking ?: return
 
                 viewModelScope.launch {
                     bookRepository.addHighlight(
                         Highlight(
                             // Reusing the existing id makes recoloring or annotating an update, not a duplicate.
-                            id = existing?.id ?: "hl_${System.currentTimeMillis()}",
+                            id = marked.existing?.id ?: "hl_${System.currentTimeMillis()}",
                             bookId = book.id,
-                            chapterIndex = state.currentChapterIndex,
-                            sentenceIndex = sentenceIndex,
-                            chapterTitle = chapter.title,
-                            text = text,
+                            chapterIndex = marked.chapterIndex,
+                            sentenceIndex = marked.sentenceIndex,
+                            chapterTitle = marked.chapterTitle,
+                            text = marked.text,
                             colorIndex = action.colorIndex,
                             note = action.note.ifBlank { null }
                         )
                     )
                     _uiState.update {
-                        it.copy(markingSentenceIndex = null, bookmarkAddedMessage = context.getString(R.string.reader_passage_highlighted))
+                        it.copy(marking = null, bookmarkAddedMessage = context.getString(R.string.reader_passage_highlighted))
                     }
                     delay(2000)
                     _uiState.update { it.copy(bookmarkAddedMessage = null) }
@@ -384,8 +386,8 @@ class ReaderViewModel @Inject constructor(
                 val state = _uiState.value
                 val book = state.book ?: return
                 viewModelScope.launch {
-                    bookRepository.removeHighlightAt(book.id, state.currentChapterIndex, action.sentenceIndex)
-                    _uiState.update { it.copy(markingSentenceIndex = null) }
+                    bookRepository.removeHighlightAt(book.id, state.marking?.chapterIndex ?: state.currentChapterIndex, action.sentenceIndex)
+                    _uiState.update { it.copy(marking = null) }
                 }
             }
             ReaderUiAction.OnPreviousSentence -> skip({ it.skip(-1) }) { it - 1 }

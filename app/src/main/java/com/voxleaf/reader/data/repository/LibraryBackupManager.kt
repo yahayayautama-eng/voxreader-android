@@ -49,11 +49,14 @@ class LibraryBackupManager @Inject constructor(
         runCatching {
             val payload = LibraryBackupPayload(
                 exportedAt = System.currentTimeMillis(),
+                // One book with a nameless chapter must not leave somebody without any backup at all.
                 books = database.bookDao().getAllBookEntities().map {
-                    it.copy(sourceFilePath = null, coverImagePath = null)
+                    it.copy(sourceFilePath = null, coverImagePath = null, title = it.title.take(MAX_TITLE_CHARS).ifBlank { "Untitled" })
                 },
-                sections = database.bookDao().getAllSectionEntities(),
-                chunks = database.bookDao().getAllTextChunkEntities(),
+                sections = database.bookDao().getAllSectionEntities().map {
+                    it.copy(title = it.title.ifBlank { "Chapter ${it.chapterNumber}" })
+                },
+                chunks = database.bookDao().getAllTextChunkEntities().filter { it.text.isNotBlank() },
                 progress = database.bookDao().getAllReadingProgressEntities(),
                 bookmarks = database.bookmarkDao().getAllBookmarksNow(),
                 highlights = database.highlightDao().getAllHighlightsNow(),

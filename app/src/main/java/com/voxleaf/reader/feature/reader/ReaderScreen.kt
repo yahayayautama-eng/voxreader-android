@@ -196,7 +196,8 @@ private fun ReaderLayout(
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showContentsSheet by remember { mutableStateOf(false) }
     var showSearchSheet by remember { mutableStateOf(false) }
-    var showBookmarkDialog by remember { mutableStateOf(false) }
+    // Chapter and sentence on the page when the bookmark was asked for; null while none is being made.
+    var bookmarkPlace by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showAppearanceSheet by remember { mutableStateOf(false) }
     var followReading by rememberSaveable { mutableStateOf(true) }
@@ -211,7 +212,7 @@ private fun ReaderLayout(
                 page = page,
                 followReading = followReading,
                 onBack = onNavigateBack,
-                onBookmark = { showBookmarkDialog = true },
+                onBookmark = { bookmarkPlace = uiState.currentChapterIndex to uiState.currentSentenceIndex },
                 onAppearance = { showAppearanceSheet = true },
                 onSwitchTheme = {
                     onAction(ReaderUiAction.OnChangeTheme(if (page.isDark) ReaderTheme.LIGHT else ReaderTheme.NIGHT))
@@ -400,9 +401,9 @@ private fun ReaderLayout(
                 }
             }
             // Bookmark Dialog
-            if (showBookmarkDialog) {
+            bookmarkPlace?.let { (chapterIndex, sentenceIndex) ->
                 AlertDialog(
-                    onDismissRequest = { showBookmarkDialog = false },
+                    onDismissRequest = { bookmarkPlace = null },
                     title = { Text(stringResource(R.string.reader_add_bookmark)) },
                     text = {
                         Column {
@@ -416,8 +417,10 @@ private fun ReaderLayout(
                             )
                             TextButton(
                                 onClick = {
-                                    showBookmarkDialog = false
-                                    onAction(ReaderUiAction.OnStartMarking(uiState.currentSentenceIndex))
+                                    bookmarkPlace = null
+                                    // Once the voice has turned the page the sentence is no longer on it to be marked.
+                                    val onThisPage = chapterIndex == uiState.currentChapterIndex
+                                    onAction(ReaderUiAction.OnStartMarking(if (onThisPage) sentenceIndex else uiState.currentSentenceIndex))
                                 },
                                 modifier = Modifier.testTag("highlight_current_sentence_button")
                             ) { Text(stringResource(R.string.reader_highlight_instead)) }
@@ -426,29 +429,29 @@ private fun ReaderLayout(
                     confirmButton = {
                         Button(
                             onClick = {
-                                onAction(ReaderUiAction.OnAddBookmark(bookmarkNote))
+                                onAction(ReaderUiAction.OnAddBookmark(bookmarkNote, chapterIndex, sentenceIndex))
                                 bookmarkNote = ""
-                                showBookmarkDialog = false
+                                bookmarkPlace = null
                             }
                         ) {
                             Text(stringResource(R.string.ui_save))
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showBookmarkDialog = false }) {
+                        TextButton(onClick = { bookmarkPlace = null }) {
                             Text(stringResource(R.string.library_cancel))
                         }
                     }
                 )
             }
-            uiState.markingSentenceIndex?.let { sentenceIndex ->
+            uiState.marking?.let { marked ->
                 HighlightSheet(
-                    sentence = uiState.textChunks.getOrNull(sentenceIndex)?.text.orEmpty(),
-                    existing = uiState.chapterHighlights[sentenceIndex],
+                    sentence = marked.text,
+                    existing = marked.existing,
                     onSave = { colorIndex, note ->
                         onAction(ReaderUiAction.OnSaveHighlight(colorIndex, note))
                     },
-                    onRemove = { onAction(ReaderUiAction.OnRemoveHighlight(sentenceIndex)) },
+                    onRemove = { onAction(ReaderUiAction.OnRemoveHighlight(marked.sentenceIndex)) },
                     onDismiss = { onAction(ReaderUiAction.OnDismissMarking) }
                 )
             }

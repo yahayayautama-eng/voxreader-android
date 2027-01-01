@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -21,6 +22,7 @@ import com.voxleaf.reader.core.ui.VoxLeafApp
 import com.voxleaf.reader.tts.ListeningTracker
 import com.voxleaf.reader.tts.TtsManager
 import com.voxleaf.reader.data.local.datastore.AppSettingsManager
+import com.voxleaf.reader.feature.library.savePastedText
 import com.voxleaf.reader.ui.theme.MyApplicationTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -49,7 +51,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        incomingDocumentUris.value = extractIncomingDocumentUris(intent).map(Uri::toString)
+        receive(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 settingsManager.hideContentInRecentsFlow.collect { hide ->
@@ -129,9 +131,42 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        incomingDocumentUris.value = extractIncomingDocumentUris(intent).map(Uri::toString)
+        receive(intent)
+    }
+
+    /** Takes in what another app opened with this one or shared to it: documents, or words on their own. */
+    private fun receive(intent: Intent) {
+        val documents = extractIncomingDocumentUris(intent).map(Uri::toString)
+        incomingDocumentUris.value = documents
+        if (documents.isNotEmpty()) return
+        val shared = extractSharedText(intent) ?: return
+        if (shared.text.isEmpty()) {
+            Toast.makeText(this, R.string.share_only_link, Toast.LENGTH_LONG).show()
+            intent.action = null
+            return
+        }
+        lifecycleScope.launch {
+            val title = shared.title.ifEmpty { getString(R.string.share_untitled) }
+            incomingDocumentUris.value = listOf(savePastedText(this@MainActivity, title, shared.text))
+        }
     }
 }
+
+/** Words shared from another app. [text] is empty when all that came was the address of a page. */
+internal data class SharedText(val title: String, val text: String)
+
+internal fun extractSharedText(intent: Intent?): SharedText? {
+    if (intent?.action != Intent.ACTION_SEND) return null
+    val sent = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+    if (sent.isEmpty()) return null
+    // A browser puts the page's address after the words that were picked; nobody wants that read aloud.
+    val text = sent.replace(TRAILING_ADDRESS, "").trim()
+    val title = (intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: intent.getStringExtra(Intent.EXTRA_TITLE)).orEmpty().trim()
+    // Some apps send the page's name and address and nothing else, which is not something to read either.
+    return SharedText(title, if (text == title && text != sent) "" else text)
+}
+
+private val TRAILING_ADDRESS = Regex("(^|\\s)https?://\\S+$")
 
 internal fun extractIncomingDocumentUris(intent: Intent?): List<Uri> {
     if (intent == null) return emptyList()

@@ -86,6 +86,30 @@ class ReaderViewModelTest {
     }
 
     @Test
+    fun `a bookmark and a highlight keep the place they were begun at while the voice goes on`() = runTest(testDispatcher) {
+        val book = Book("b1", "Test", "A", totalChapters = 2, chapters = listOf(
+            Chapter(1, "One", "First line. Second line.", 1), Chapter(2, "Two", "Third line. Fourth line.", 1)
+        ))
+        coEvery { bookRepository.getBookById("b1") } returns book
+        ttsStateFlow.value = TtsState(isSpeaking = true, currentSentenceIndex = 1, nowPlaying = NowPlaying("b1", "Test", 0, "One", null))
+        val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, mockk(relaxed = true))
+        viewModel.loadBook("b1")
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onAction(ReaderUiAction.OnStartMarking(1))
+
+        // The voice turns to the next chapter while the notes are written.
+        ttsStateFlow.value = TtsState(isSpeaking = true, currentSentenceIndex = 0, nowPlaying = NowPlaying("b1", "Test", 1, "Two", null))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.currentChapterIndex)
+        viewModel.onAction(ReaderUiAction.OnAddBookmark("here", 0, 1))
+        viewModel.onAction(ReaderUiAction.OnSaveHighlight(0, "why"))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify { bookRepository.addBookmark(match { it.chapterIndex == 0 && it.sentenceIndex == 1 && it.textSnippet == "Second line." && it.chapterTitle == "One" }) }
+        coVerify { bookRepository.addHighlight(match { it.chapterIndex == 0 && it.sentenceIndex == 1 && it.text == "Second line." && it.chapterTitle == "One" }) }
+    }
+
+    @Test
     fun `loadBook updates ui state with chunks and restores progress`() = runTest(testDispatcher) {
         val chapter = Chapter(1, "Chapter 1", "This is sentence one. This is sentence two.", 1)
         val book = Book("1", "Title", "Author", "path", currentChapterIndex = 0, chapters = listOf(chapter))

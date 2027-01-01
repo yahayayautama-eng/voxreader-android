@@ -34,8 +34,23 @@ class MainActivityIntentTest {
         assertTrue(extractIncomingDocumentUris(Intent(Intent.ACTION_MAIN)).isEmpty())
         assertTrue(
             extractIncomingDocumentUris(
-                Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "not silently imported")
+                Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "words, which are taken in another way")
             ).isEmpty()
         )
+    }
+
+    @Test
+    fun `shared words become text to read, without the address a browser adds`() {
+        fun share(text: String, subject: String? = null) =
+            extractSharedText(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, subject))
+
+        assertEquals(SharedText("", "A line from a message."), share(" A line from a message. "))
+        assertEquals(SharedText("Ice", "The river froze."), share("The river froze.\n https://example.org/a#:~:text=The", "Ice"))
+        assertEquals(SharedText("", "See https://example.org first."), share("See https://example.org first."))
+        assertEquals("", share("https://example.org/page", "A page")!!.text)
+        assertEquals("", share("A page https://example.org/page", "A page")!!.text)
+        assertEquals("A page", share("A page", "A page")!!.text)
+        assertEquals(null, share("  "))
+        assertEquals(null, extractSharedText(Intent(Intent.ACTION_VIEW).putExtra(Intent.EXTRA_TEXT, "x")))
     }
 }
