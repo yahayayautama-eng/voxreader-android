@@ -109,7 +109,7 @@ start_app
 shown 'text="1m left today"' || { shot r13-left; fail "the library does not show the last minute"; }
 tap "Three Places"; if shown 'text="Start listening"'; then tap "Start listening"; else tap "Resume · Ch 1"; fi
 wait_for PLAYING 90 || fail "the last minute does not play"
-wait_for PAUSED 90 || fail "the voice went on after the free hour: $(player)"
+wait_for PAUSED 150 || fail "the voice went on after the free hour: $(player)"
 sleep 2; shot r14-limit
 shown "Daily listening limit reached" && echo "stopped and said why, at $(sql "select sum(seconds) from listening_days where date='$today'") s" || fail "no word about the limit"
 held=$(place)

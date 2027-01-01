@@ -7,10 +7,12 @@ import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -29,8 +31,8 @@ import javax.inject.Singleton
  * sessions the stats screen exists to show. The reading place is saved here for the same reason:
  * leaving the reader while the voice went on used to leave the place where the screen was closed.
  *
- * ponytail: fixed [TICK_SECONDS] ticks, so up to one tick of the final partial interval is lost.
- * Move to timestamp deltas if per-second accuracy ever matters.
+ * Every second of speech counts, and the silence while a slow phone makes the next sentence does not. It used
+ * to look once in 15 seconds and count all of them or none.
  *
  * Also enforces the free tier's daily listening limit ([BuildConfig.DAILY_LISTEN_LIMIT_SECONDS],
  * lifted by [ProStore]):
@@ -57,15 +59,10 @@ class ListeningTracker internal constructor(
 
     init {
         scope.launch {
-            while (true) {
-                delay(TICK_SECONDS * 1000L)
-                val state = ttsManager.state.value
-                val bookId = state.nowPlaying?.bookId ?: continue
-                if (state.isSpeaking) {
-                    bookRepository.recordListening(bookId, TICK_SECONDS)
-                    enforceLimit()
-                }
-            }
+            ttsManager.state
+                .map { state -> state.nowPlaying?.bookId?.takeIf { state.isSpeaking || state.isPreparing } }
+                .distinctUntilChanged()
+                .collectLatest { bookId -> if (bookId != null) countListening(bookId) }
         }
         scope.launch {
             ttsManager.state
@@ -90,6 +87,25 @@ class ListeningTracker internal constructor(
         _limitReached.value = false
     }
 
+    /** Until the book stops or another takes over. */
+    private suspend fun countListening(bookId: String) {
+        var heard = 0
+        try {
+            while (true) {
+                delay(1000)
+                if (ttsManager.state.value.isSpeaking) heard++
+                if (heard >= SAVE_EVERY_SECONDS) {
+                    runCatching { bookRepository.recordListening(bookId, heard) }
+                    heard = 0
+                    // On its own, because the pause it may bring ends this count.
+                    scope.launch { enforceLimit() }
+                }
+            }
+        } finally {
+            if (heard > 0) withContext(NonCancellable) { runCatching { bookRepository.recordListening(bookId, heard) } }
+        }
+    }
+
     private suspend fun enforceLimit() {
         val limit = BuildConfig.DAILY_LISTEN_LIMIT_SECONDS
         if (limit <= 0 || proStore.isPro.first()) return
@@ -100,6 +116,6 @@ class ListeningTracker internal constructor(
 
     private companion object {
         // Short enough that quitting mid-tick loses little, long enough to keep DB writes rare.
-        const val TICK_SECONDS = 15
+        const val SAVE_EVERY_SECONDS = 15
     }
 }
