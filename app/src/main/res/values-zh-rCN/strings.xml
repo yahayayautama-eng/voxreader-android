@@ -485,7 +485,6 @@
     <string name="library_paste_body">要朗读的文字</string>
     <string name="library_paste_add">加入书库</string>
     <string name="share_only_link">这只是网页链接。请分享文字本身或文件。</string>
-    <string name="share_untitled">分享的文字</string>
     <string name="library_paste_untitled">粘贴的文字</string>
     <string name="player_place">第 %1$d 章 · 全书 %2$d%%</string>
     <string name="player_place_saved">已保存位置</string>

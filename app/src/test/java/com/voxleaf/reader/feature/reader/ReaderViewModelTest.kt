@@ -95,14 +95,14 @@ class ReaderViewModelTest {
         val viewModel = ReaderViewModel(mockk(relaxed = true), bookRepository, ttsManager, appSettingsManager, mockk(relaxed = true))
         viewModel.loadBook("b1")
         testDispatcher.scheduler.advanceUntilIdle()
-        viewModel.onAction(ReaderUiAction.OnStartMarking(1))
+        viewModel.handleAction(ReaderUiAction.OnStartMarking(1))
 
         // The voice turns to the next chapter while the notes are written.
         ttsStateFlow.value = TtsState(isSpeaking = true, currentSentenceIndex = 0, nowPlaying = NowPlaying("b1", "Test", 1, "Two", null))
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(1, viewModel.uiState.value.currentChapterIndex)
-        viewModel.onAction(ReaderUiAction.OnAddBookmark("here", 0, 1))
-        viewModel.onAction(ReaderUiAction.OnSaveHighlight(0, "why"))
+        viewModel.handleAction(ReaderUiAction.OnAddBookmark("here", 0, 1))
+        viewModel.handleAction(ReaderUiAction.OnSaveHighlight(0, "why"))
         testDispatcher.scheduler.advanceUntilIdle()
 
         coVerify { bookRepository.addBookmark(match { it.chapterIndex == 0 && it.sentenceIndex == 1 && it.textSnippet == "Second line." && it.chapterTitle == "One" }) }

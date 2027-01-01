@@ -87,6 +87,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voxleaf.reader.R
 import com.voxleaf.reader.core.ui.LibraryMaxContentWidth
+import com.voxleaf.reader.data.repository.TITLE_PARAMETER
 import com.voxleaf.reader.core.ui.components.BookSpine
 import com.voxleaf.reader.core.ui.components.Button
 import com.voxleaf.reader.core.ui.components.EmptyState
@@ -829,7 +830,6 @@ private fun PasteTextDialog(onDismiss: () -> Unit, onAdd: (title: String, text: 
     var title by rememberSaveable { mutableStateOf("") }
     // Not saveable: a pasted chapter can be larger than the state Android keeps for a paused app.
     var text by remember { mutableStateOf("") }
-    val untitled = stringResource(R.string.library_paste_untitled)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.library_paste_text)) },
@@ -853,7 +853,7 @@ private fun PasteTextDialog(onDismiss: () -> Unit, onAdd: (title: String, text: 
             }
         },
         confirmButton = {
-            Button(onClick = { onAdd(title.ifBlank { untitled }, text) }, enabled = text.isNotBlank()) {
+            Button(onClick = { onAdd(title, text) }, enabled = text.isNotBlank()) {
                 Text(stringResource(R.string.library_paste_add))
             }
         },
@@ -863,16 +863,21 @@ private fun PasteTextDialog(onDismiss: () -> Unit, onAdd: (title: String, text: 
     )
 }
 
-/** Pasted text goes through the ordinary document import, so it needs a file with a readable name. */
+/**
+ * Pasted text goes through the ordinary document import, so it needs a file with a readable name. A title that
+ * was typed goes along as it is: the import otherwise calls a text after its first line.
+ */
 internal suspend fun savePastedText(context: Context, title: String, text: String): String =
     withContext(Dispatchers.IO) {
         val folder = File(context.cacheDir, "pasted").apply {
             deleteRecursively()
             mkdirs()
         }
-        val name = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().take(80).trim('.', ' ').ifEmpty { "Text" }
+        val name = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().take(80).trim('.', ' ')
+            .ifEmpty { context.getString(R.string.library_paste_untitled) }
         val file = File(folder, "$name.txt").apply { writeText(text) }
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file).toString()
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            .buildUpon().apply { if (title.isNotBlank()) appendQueryParameter(TITLE_PARAMETER, title.trim()) }.toString()
     }
 
 @Composable

@@ -146,8 +146,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         lifecycleScope.launch {
-            val title = shared.title.ifEmpty { getString(R.string.share_untitled) }
-            incomingDocumentUris.value = listOf(savePastedText(this@MainActivity, title, shared.text))
+            incomingDocumentUris.value = listOf(savePastedText(this@MainActivity, shared.title, shared.text))
         }
     }
 }

@@ -9,7 +9,7 @@ tap() {
   at=$(python3 - "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 for n in ET.parse('phone/ui.xml').iter('node'):
-    if sys.argv[1] in (n.get('text'), n.get('content-desc')):
+    if sys.argv[1] in ((n.get('text') or '').strip(), (n.get('content-desc') or '').strip()):
         a, b, c, d = map(int, re.findall(r'\d+', n.get('bounds')))
         print((a + c) // 2, (b + d) // 2)
         break
@@ -72,6 +72,7 @@ find_tap() {
 wait_for() { # player state, seconds
   local from=$(now)
   until [ "$(player)" = "$1" ]; do [ $(($(now) - from)) -gt $(($2 * 1000)) ] && return 1; done
+  return 0
 }
 start_app() { adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" >/dev/null; sleep "${1:-8}"; }
 sql() { adb shell "run-as $APP sqlite3 databases/voxleaf_db \"$1\"" 2>&1 | tr -d '\r'; }

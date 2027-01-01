@@ -499,7 +499,6 @@
     <string name="library_paste_body">Text to read</string>
     <string name="library_paste_add">Add to library</string>
     <string name="share_only_link">That is a link to a page. Share the words themselves, or a file.</string>
-    <string name="share_untitled">Shared text</string>
     <string name="library_paste_untitled">Pasted text</string>
     <string name="player_place">Chapter %1$d · %2$d%% of book</string>
     <string name="player_place_saved">Place saved</string>

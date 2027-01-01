@@ -38,6 +38,9 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.max
 
+/** Carries the title somebody gave a text on its address, see savePastedText. */
+internal const val TITLE_PARAMETER = "title"
+
 class TextBookImporterImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: AppDatabase,
@@ -212,6 +215,9 @@ class TextBookImporterImpl @Inject constructor(
             // always choose the same parser for the same book.
             val importedBook = parseByExtension(destinationFile, displayName) { progress ->
                 emit(ImportState.Importing(0.3f + 0.45f * progress, ImportStage.RECOGNIZING_TEXT))
+            }.let { book ->
+                val given = if (uri.isHierarchical) uri.getQueryParameter(TITLE_PARAMETER)?.take(200) else null
+                if (isText && !given.isNullOrBlank()) book.copy(title = given) else book
             }
 
             emit(ImportState.Importing(0.8f, ImportStage.SAVING))

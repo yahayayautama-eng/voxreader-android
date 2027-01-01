@@ -30,7 +30,7 @@ share() { adb shell "am start -W -a android.intent.action.SEND -t text/plain --e
 
 echo "--- text shared from another app, with the app closed and then open"
 share "Ice" "The ice began to sing in the evening. https://example.org/story"; sleep 16
-if shown 'text="Start listening"'; then echo "shared text became a book"; else fail "shared text did not become a book"; shot r1-share; fi
+if shown 'text="Start listening"'; then echo "shared text became a book"; shown 'text="Ice"' || fail "its title was lost"; else fail "shared text did not become a book"; shot r1-share; fi
 shot r1-shared
 adb shell am force-stop "$APP"; start_app
 share "Rope" "The crew talked about the price of rope."; sleep 8
@@ -67,14 +67,15 @@ tap "Search in book"; tap "Search in book"; say "captain"; sleep 1
 tap "Nobody had seen the captain since the storm."
 wait_for PLAYING 60 || fail "the voice did not go on from the search result"
 tap "Add bookmark" >/dev/null; asked=$(place)
-tap "Note (optional)"; say "the captain is missing"; sleep 12
+tap "Note (optional)"; say "the captain is missing"
+from=$(now); while [ "$(place)" = "$asked" ]; do [ $(($(now) - from)) -gt 60000 ] && { fail "the voice stopped for the note"; break; }; done; sleep 2
 echo "the voice went on from $asked to $(place) while the note was written"
 adb shell input keyevent KEYCODE_ESCAPE; sleep 1
 shown 'text="Save"' || shot r6-save-hidden
 tap "Save"; sleep 2
 marked=$(sql "select chapterIndex || ':' || sentenceIndex || ' ' || textSnippet || ' [' || note || ']' from bookmarks")
 echo "bookmark: $marked"
-case $marked in "1:"[0-2]*"captain is missing"*) ;; *) fail "the bookmark is missing or at the wrong place" ;; esac
+case $marked in "$asked "*"captain is missing"*) ;; *) fail "the bookmark is missing or at the wrong place" ;; esac
 adb shell cmd media_session dispatch pause; sleep 2
 adb shell am force-stop "$APP"; start_app
 tap "Bookmarks"; shot r6-bookmarks
@@ -104,7 +105,7 @@ today=$(adb shell date +%F | tr -d '\r')
 sql "delete from listening_days where date='$today'; insert into listening_days(date, bookId, seconds) select '$today', id, 3580 from books where title='Three Places'"
 start_app
 shown 'text="1m left today"' || { shot r13-left; fail "the library does not show the last minute"; }
-tap "Three Places"; tap "Start listening" || find_tap "Resume · Ch 2" || tap "Resume · Ch 3"
+tap "Three Places"; for part in 1 2 3; do shown "Resume · Ch $part" && { tap "Resume · Ch $part"; break; }; done
 wait_for PLAYING 90 || fail "the last minute does not play"
 wait_for PAUSED 90 || fail "the voice went on after the free hour: $(player)"
 sleep 2; shot r14-limit

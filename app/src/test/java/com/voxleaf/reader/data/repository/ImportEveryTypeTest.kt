@@ -70,8 +70,8 @@ class ImportEveryTypeTest {
     private val fb2 = "<?xml version=\"1.0\"?><FictionBook><body><section><p>It rained. The river rose.</p></section></body></FictionBook>".toByteArray()
     private val txt = "It rained. The river rose.".toByteArray()
 
-    private suspend fun import(name: String, bytes: ByteArray): ImportState {
-        val uri = Uri.parse("content://files/${name.hashCode()}-${bytes.size}")
+    private suspend fun import(name: String, bytes: ByteArray, query: String = ""): ImportState {
+        val uri = Uri.parse("content://files/${name.hashCode()}-${bytes.size}$query")
         shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { bytes.inputStream() }
         shadowOf(context.contentResolver).setCursor(uri, RoboCursor().apply {
             setColumnNames(listOf(OpenableColumns.DISPLAY_NAME))
@@ -90,6 +90,13 @@ class ImportEveryTypeTest {
             val book = books.getBookById((state as ImportState.Success).bookId)!!
             assertEquals(name, "It rained. The river rose.", book.chapters.single().content)
         }
+    }
+
+    @Test
+    fun `a text keeps the title it was given and is otherwise called after its first line`() = runTest {
+        suspend fun title(state: ImportState) = books.getBookById((state as ImportState.Success).bookId)!!.title
+        assertEquals("What now?", title(import("What now.txt", txt, "?title=What%20now%3F")))
+        assertEquals("It rained. The river rose.", title(import("Pasted text.txt", txt)))
     }
 
     @Test
