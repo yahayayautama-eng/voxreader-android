@@ -102,10 +102,12 @@ echo "before: $before"; echo "after:  $after"
 echo "--- the free hour running out"
 adb shell am force-stop "$APP"; sleep 1
 today=$(adb shell date +%F | tr -d '\r')
+# From the first page, so that the book does not end before the hour does.
+sql "update reading_progress set currentChapterIndex=0, currentPosition=0"
 sql "delete from listening_days where date='$today'; insert into listening_days(date, bookId, seconds) select '$today', id, 3580 from books where title='Three Places'"
 start_app
 shown 'text="1m left today"' || { shot r13-left; fail "the library does not show the last minute"; }
-tap "Three Places"; for part in 1 2 3; do shown "Resume · Ch $part" && { tap "Resume · Ch $part"; break; }; done
+tap "Three Places"; if shown 'text="Start listening"'; then tap "Start listening"; else tap "Resume · Ch 1"; fi
 wait_for PLAYING 90 || fail "the last minute does not play"
 wait_for PAUSED 90 || fail "the voice went on after the free hour: $(player)"
 sleep 2; shot r14-limit
