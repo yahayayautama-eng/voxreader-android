@@ -39,7 +39,7 @@ jobs:
           mkdir -p mnt; sudo mount -o ro,loop $sys mnt || { dev=$(sudo losetup -Pf --show $sys); ls $dev*; for p in $dev*p*; do sudo mount -o ro $p mnt && [ -n "$(ls mnt | grep -w "system\|lib64")" ] && break; sudo umount mnt || true; done; }
           ls mnt; root=mnt; [ -d mnt/system/lib64 ] && root=mnt/system
           mkdir -p pack/root/system/bin; sudo cp -rL $root/lib64 pack/root/system/ 2>/dev/null || true
-          sudo cp -L $root/bin/linker64 pack/root/system/bin/; sudo cp -rL $root/usr pack/root/system/
+          sudo cp -L $root/bin/linker64 pack/root/system/bin/; sudo cp -rL $root/usr pack/root/system/; sudo cp -r $root/etc pack/root/system/; sudo cp -L $root/bin/app_process64 pack/root/system/bin/
           sudo cp -L $root/bin/dalvikvm64 pack/root/system/bin/; sudo cp -r $root/framework pack/root/system/; sudo rm -rf pack/root/system/framework/arm
           grep -o "BOOTCLASSPATH .*" mnt/init.environ.rc | head -1 | cut -d" " -f2 > pack/boot
           sudo chown -R $USER pack; rm -rf pack/root/system/lib64/{hw,egl}; chmod -R u+rwX pack; du -sh pack; tar -czf pack.tgz pack
@@ -62,12 +62,14 @@ jobs:
         run: |
           tar -xzf pack.tgz
           curl -fsSL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2 | tar -xj
-          R=$PWD/pack/root; mkdir -p $R/{proc,sys,dev,data}; cp -r pack/new pack/old pack/speak pack/speak.jar kokoro-int8-en-v0_19 $R/data/; chmod +x $R/data/speak $R/system/bin/linker64 $R/system/bin/dalvikvm64; mkdir -p $R/data/dalvik-cache/arm64
+          R=$PWD/pack/root; mkdir -p $R/{proc,sys,dev,data}; cp -r pack/new pack/old pack/speak pack/speak.jar kokoro-int8-en-v0_19 $R/data/; chmod +x $R/data/speak $R/system/bin/linker64 $R/system/bin/{dalvikvm64,app_process64}; mkdir -p $R/data/dalvik-cache/arm64
           for d in proc sys dev; do sudo mount --bind /$d $R/$d; done
           V=/data/kokoro-int8-en-v0_19
           lscpu | grep -i "model name\|^CPU(s)"
           if [ ${{ matrix.part }} = speed ]; then
-            sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data BOOTCLASSPATH="$(cat pack/boot)" $(command -v chroot) $R /system/bin/dalvikvm64 -Djava.library.path=/data/new -cp /data/speak.jar Speak $V 2>&1 | tail -30
+            sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system $(command -v chroot) $R /data/speak /data/new/libsherpa-onnx-jni.so
+            sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data BOOTCLASSPATH="$(cat pack/boot)" $(command -v chroot) $R /system/bin/dalvikvm64 -Xint -Djava.library.path=/data/new -cp /data/speak.jar Speak $V 2>&1 | tail -30
+            sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data CLASSPATH=/data/speak.jar BOOTCLASSPATH="$(cat pack/boot)" $(command -v chroot) $R /system/bin/app_process64 -Djava.library.path=/data/new / Speak $V 2>&1 | tail -30
             for which in old new; do for t in 1 2 4; do echo "$which: $(sudo chroot $R /usr/bin/env true 2>/dev/null; sudo env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx $t 10 2>&1 | tail -28)"; done; done
             sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx 4 250 2>&1 | tail -12
           else
@@ -79,3 +81,27 @@ jobs:
               done
             done
           fi
+
+  # The same program inside the emulator, whose translator turns ARM code into the server's own.
+  translated:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pack }
+      - run: |
+          tar -xzf pack.tgz
+          curl -fsSL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2 | tar -xj
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME=$HOME/.android/avd && mkdir -p "$ANDROID_AVD_HOME"
+          SDK=$ANDROID_HOME; BIN=$SDK/cmdline-tools/latest/bin; IMG="system-images;android-34;google_apis;x86_64"
+          yes | $BIN/sdkmanager "$IMG" emulator platform-tools > /dev/null
+          echo no | $BIN/avdmanager create avd -n phone -k "$IMG" -d pixel_6 --force
+          export PATH=$SDK/platform-tools:$PATH
+          $SDK/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb push pack/old pack/new pack/speak kokoro-int8-en-v0_19 /data/local/tmp/ > /dev/null; adb shell chmod 755 /data/local/tmp/speak
+          V=/data/local/tmp/kokoro-int8-en-v0_19
+          for which in old new; do echo "translated $which: $(adb shell "cd /data/local/tmp; LD_LIBRARY_PATH=/data/local/tmp/$which timeout 300 ./speak $V $V/model.int8.onnx 4 1" 2>&1 | tail -28)"; done

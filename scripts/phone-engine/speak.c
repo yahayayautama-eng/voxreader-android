@@ -24,6 +24,10 @@ static void stopped(int sig, siginfo_t *i, void *u) {
 int main(int n, char **a) {
   setvbuf(stdout, 0, _IOLBF, 0);
   struct sigaction act = {.sa_sigaction = stopped, .sa_flags = SA_SIGINFO}; sigaction(SIGSEGV, &act, 0); sigaction(SIGILL, &act, 0); sigaction(SIGBUS, &act, 0);
+  if (n == 2) { // only whether the library the app itself loads finds everything it needs
+    void *lib = dlopen(a[1], RTLD_NOW); printf("%s: %s\n", a[1], lib ? "loads, and finds all it needs" : dlerror());
+    return !lib || !dlsym(lib, "Java_com_k2fsa_sherpa_onnx_OfflineTts_newFromFile");
+  }
   const char *who[] = {"The ferryman", "Nobody in the village", "An old friend of my mother's", "She", "The captain, who had not slept,"};
   const char *did[] = {"walked across the ice with a lantern", "asked what the noise had been", "said nothing", "counted the money twice and put it back in the drawer", "waited"};
   const char *when[] = {"before the sun was up.", "in 1947!", "for a long time after that, though it was late and the others had gone home.", "again?", "until three."};
