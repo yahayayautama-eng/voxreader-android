@@ -26,7 +26,7 @@ jobs:
           unzip -p app/libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar jni/arm64-v8a/libonnxruntime.so > pack/new/libonnxruntime.so
           mkdir -p include/sherpa-onnx/c-api
           curl -fsSL --retry 5 -o include/sherpa-onnx/c-api/c-api.h https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.13.5/sherpa-onnx/c-api/c-api.h
-          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang -O2 -Iinclude scripts/phone-engine/speak.c -Lpack/old -lsherpa-onnx-c-api -lm -ldl -Wl,--allow-shlib-undefined -o pack/speak
+          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang -O2 -Iinclude scripts/phone-engine/speak.c -Lpack/old -Wl,--no-as-needed -lonnxruntime -lsherpa-onnx-c-api -Wl,-rpath,'$ORIGIN' -lm -ldl -Wl,--allow-shlib-undefined -o pack/speak
           unzip -p app/libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar jni/arm64-v8a/libsherpa-onnx-jni.so > pack/new/libsherpa-onnx-jni.so
           unzip -p app/libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar classes.jar > engine.jar
           curl -fsSL --retry 8 --retry-all-errors -o kotlin.jar https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.jar
@@ -68,8 +68,8 @@ jobs:
           lscpu | grep -i "model name\|^CPU(s)"
           if [ ${{ matrix.part }} = speed ]; then
             sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system $(command -v chroot) $R /data/speak /data/new/libsherpa-onnx-jni.so
-            sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data BOOTCLASSPATH="$(cat pack/boot)" $(command -v chroot) $R /system/bin/dalvikvm64 -Xint -Djava.library.path=/data/new -cp /data/speak.jar Speak $V 2>&1 | tail -30
-            sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data CLASSPATH=/data/speak.jar BOOTCLASSPATH="$(cat pack/boot)" $(command -v chroot) $R /system/bin/app_process64 -Djava.library.path=/data/new / Speak $V 2>&1 | tail -30
+            sudo timeout -s KILL 60 env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data BOOTCLASSPATH="$(cat pack/boot)" $(command -v chroot) $R /system/bin/dalvikvm64 -Xint -Djava.library.path=/data/new -cp /data/speak.jar Speak $V 2>&1 | tail -30
+            sudo timeout -s KILL 60 env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data CLASSPATH=/data/speak.jar BOOTCLASSPATH="$(cat pack/boot)" $(command -v chroot) $R /system/bin/app_process64 -Djava.library.path=/data/new / Speak $V 2>&1 | tail -30
             for which in old new; do for t in 1 2 4; do echo "$which: $(sudo chroot $R /usr/bin/env true 2>/dev/null; sudo env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx $t 10 2>&1 | tail -28)"; done; done
             sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx 4 250 2>&1 | tail -12
           else
@@ -102,6 +102,6 @@ jobs:
           export PATH=$SDK/platform-tools:$PATH
           $SDK/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
           timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
-          adb push pack/old pack/new pack/speak kokoro-int8-en-v0_19 /data/local/tmp/ > /dev/null; adb shell chmod 755 /data/local/tmp/speak
+          cp pack/speak pack/old/; cp pack/speak pack/new/; adb push pack/old pack/new kokoro-int8-en-v0_19 /data/local/tmp/ > /dev/null; adb shell chmod 755 /data/local/tmp/old/speak /data/local/tmp/new/speak; adb shell ls /data/local/tmp/new
           V=/data/local/tmp/kokoro-int8-en-v0_19
-          for which in old new; do echo "translated $which: $(adb shell "cd /data/local/tmp; LD_LIBRARY_PATH=/data/local/tmp/$which timeout 300 ./speak $V $V/model.int8.onnx 4 1" 2>&1 | tail -28)"; done
+          for which in old new; do echo "translated $which: $(adb shell "cd /data/local/tmp/$which; LD_LIBRARY_PATH=/data/local/tmp/$which timeout 300 ./speak $V $V/model.int8.onnx 4 1" 2>&1 | tail -28)"; done
