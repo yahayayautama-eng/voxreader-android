@@ -5,9 +5,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -53,8 +57,15 @@ class PlaybackService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Pulling the headphones out must not go on reading to the whole room. */
+    private val headphonesOut = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = ttsManager.pause()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
+        registerReceiver(headphonesOut, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         notificationManager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.playback_channel_name), NotificationManager.IMPORTANCE_LOW)
         )
@@ -73,6 +84,7 @@ class PlaybackService : Service() {
             .onEach { state ->
                 updateMediaSession(state)
                 if (!state.isSpeaking && !state.isPaused && !state.isPreparing) {
+                    isRunning = false
                     stopSelf()
                 } else {
                     notificationManager.notify(NOTIFICATION_ID, buildNotification(state))
@@ -82,6 +94,7 @@ class PlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        isRunning = true
         startForeground(NOTIFICATION_ID, buildNotification(ttsManager.state.value))
         when (intent?.action) {
             ACTION_TOGGLE -> ttsManager.togglePlayback()
@@ -89,10 +102,13 @@ class PlaybackService : Service() {
             ACTION_PREV -> ttsManager.skip(-1)
             ACTION_STOP -> ttsManager.stop()
         }
-        return START_STICKY
+        // Not sticky: after the phone closes the app there is no text to go on with.
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        isRunning = false
+        unregisterReceiver(headphonesOut)
         collectJob?.cancel()
         scope.cancel()
         mediaSession.release()
@@ -198,12 +214,17 @@ class PlaybackService : Service() {
 
 
 
-    private companion object {
-        const val CHANNEL_ID = "voxleaf_playback"
-        const val NOTIFICATION_ID = 1
-        const val ACTION_TOGGLE = "com.voxleaf.reader.playback.action.TOGGLE"
-        const val ACTION_NEXT = "com.voxleaf.reader.playback.action.NEXT"
-        const val ACTION_PREV = "com.voxleaf.reader.playback.action.PREV"
-        const val ACTION_STOP = "com.voxleaf.reader.playback.action.STOP"
+    companion object {
+        /** From its start until it is told to end. */
+        @Volatile
+        var isRunning = false
+            private set
+
+        private const val CHANNEL_ID = "voxleaf_playback"
+        private const val NOTIFICATION_ID = 1
+        private const val ACTION_TOGGLE = "com.voxleaf.reader.playback.action.TOGGLE"
+        private const val ACTION_NEXT = "com.voxleaf.reader.playback.action.NEXT"
+        private const val ACTION_PREV = "com.voxleaf.reader.playback.action.PREV"
+        private const val ACTION_STOP = "com.voxleaf.reader.playback.action.STOP"
     }
 }

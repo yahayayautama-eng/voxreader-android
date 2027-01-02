@@ -33,6 +33,7 @@ class LibraryViewModelTest {
         )
     )
     private lateinit var repository: BookRepository
+    private val ttsManager = mockk<com.voxleaf.reader.tts.TtsManager>(relaxed = true)
 
     @Before
     fun setUp() {
@@ -76,7 +77,7 @@ class LibraryViewModelTest {
 
     @Test
     fun `clear action exits selection and dismisses confirmation`() = runTest(dispatcher) {
-        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, SavedStateHandle())
+        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, SavedStateHandle(), ttsManager)
         dispatcher.scheduler.advanceUntilIdle()
 
         viewModel.handleAction(LibraryUiAction.OnSelectBook("book-1"))
@@ -93,7 +94,7 @@ class LibraryViewModelTest {
 
     @Test
     fun `cancel closes confirmation and keeps selected ids`() = runTest(dispatcher) {
-        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, SavedStateHandle())
+        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, SavedStateHandle(), ttsManager)
         dispatcher.scheduler.advanceUntilIdle()
 
         viewModel.handleAction(LibraryUiAction.OnSelectBook("book-1"))
@@ -111,7 +112,7 @@ class LibraryViewModelTest {
 
     @Test
     fun `confirmation deletes exactly the selected stable book ids`() = runTest(dispatcher) {
-        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, SavedStateHandle())
+        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, SavedStateHandle(), ttsManager)
         dispatcher.scheduler.advanceUntilIdle()
 
         viewModel.handleAction(LibraryUiAction.OnSelectBook("book-3"))
@@ -123,13 +124,15 @@ class LibraryViewModelTest {
         coVerify(exactly = 1) { repository.removeBook("book-1") }
         coVerify(exactly = 1) { repository.removeBook("book-3") }
         coVerify(exactly = 0) { repository.removeBook("book-2") }
+        coVerify(exactly = 1) { ttsManager.stopBook("book-1") }
+        coVerify(exactly = 1) { ttsManager.stopBook("book-3") }
         assertTrue((viewModel.uiState.value as LibraryUiState.Success).selectedBookIds.isEmpty())
     }
 
     @Test
     fun `partial failure removes successful id immediately and retains failed id`() = runTest(dispatcher) {
         coEvery { repository.removeBook("book-2") } throws IllegalStateException("disk busy")
-        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, SavedStateHandle())
+        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, SavedStateHandle(), ttsManager)
         dispatcher.scheduler.advanceUntilIdle()
 
         viewModel.handleAction(LibraryUiAction.OnSelectBook("book-1"))
@@ -149,12 +152,12 @@ class LibraryViewModelTest {
     @Test
     fun `selected ids restore from SavedStateHandle after view model recreation`() = runTest(dispatcher) {
         val savedStateHandle = SavedStateHandle()
-        val firstViewModel = LibraryViewModel(mockk(relaxed = true), repository, savedStateHandle)
+        val firstViewModel = LibraryViewModel(mockk(relaxed = true), repository, savedStateHandle, ttsManager)
         dispatcher.scheduler.advanceUntilIdle()
         firstViewModel.handleAction(LibraryUiAction.OnSelectBook("book-2"))
         dispatcher.scheduler.advanceUntilIdle()
 
-        val recreatedViewModel = LibraryViewModel(mockk(relaxed = true), repository, savedStateHandle)
+        val recreatedViewModel = LibraryViewModel(mockk(relaxed = true), repository, savedStateHandle, ttsManager)
         dispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(
@@ -170,7 +173,7 @@ class LibraryViewModelTest {
                 "library_selected_book_ids" to arrayListOf("book-1", "missing-book")
             )
         )
-        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, savedStateHandle)
+        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, savedStateHandle, ttsManager)
         dispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(
@@ -182,7 +185,7 @@ class LibraryViewModelTest {
 
     @Test
     fun `library controls and selection survive repository recomputation`() = runTest(dispatcher) {
-        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, SavedStateHandle())
+        val viewModel = LibraryViewModel(mockk(relaxed = true), repository, SavedStateHandle(), ttsManager)
         dispatcher.scheduler.advanceUntilIdle()
 
         viewModel.handleAction(LibraryUiAction.OnSearchQueryChange("Two"))

@@ -4,16 +4,15 @@ import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.File
-import java.io.FileInputStream
+import java.io.IOException
 import java.io.InputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 
 object DocxParser {
     
     // Limits to prevent zip bombs and OOM
     private const val MAX_ENTRIES = 20000
-    private const val MAX_UNCOMPRESSED_SIZE = 300 * 1024 * 1024L // 300 MB
+    private const val MAX_PART_SIZE = 100 * 1024 * 1024L
     
     class ParseException(message: String) : Exception(message)
     
@@ -25,154 +24,92 @@ object DocxParser {
         val paragraphs: List<Paragraph>
     )
 
-    fun parse(file: File): DocxResult {
-        var title: String? = null
-        var author: String? = null
-        val paragraphs = mutableListOf<Paragraph>()
+    fun parse(file: File): DocxResult = try {
+        ZipFile(file).use(::parse)
+    } catch (_: IOException) {
+        throw ParseException("The DOCX file is damaged.")
+    } catch (_: XmlPullParserException) {
+        throw ParseException("The DOCX file is damaged.")
+    }
 
-        var entriesCount = 0
-        var totalUncompressedSize = 0L
-
-        ZipInputStream(FileInputStream(file)).use { zis ->
-            var entry: ZipEntry? = zis.nextEntry
-            while (entry != null) {
-                entriesCount++
-                if (entriesCount > MAX_ENTRIES) {
-                    throw ParseException("Too many entries in DOCX archive.")
-                }
-
-                if (!entry.isDirectory) {
-                    if (entry.name == "word/document.xml") {
-                        val text = parseDocumentXml(zis, { size -> 
-                            totalUncompressedSize += size
-                            if (totalUncompressedSize > MAX_UNCOMPRESSED_SIZE) {
-                                throw ParseException("Uncompressed data too large.")
-                            }
-                        })
-                        paragraphs.addAll(text)
-                    } else if (entry.name == "docProps/core.xml") {
-                        val (t, a) = parseCoreProps(zis, { size -> 
-                            totalUncompressedSize += size
-                            if (totalUncompressedSize > MAX_UNCOMPRESSED_SIZE) {
-                                throw ParseException("Uncompressed data too large.")
-                            }
-                        })
-                        if (t != null) title = t
-                        if (a != null) author = a
-                    } else {
-                        // Skip other files, but consume safely
-                        var bytesRead = 0
-                        val buffer = ByteArray(8192)
-                        var read = zis.read(buffer)
-                        while (read != -1) {
-                            bytesRead += read
-                            totalUncompressedSize += read
-                            if (totalUncompressedSize > MAX_UNCOMPRESSED_SIZE) {
-                                throw ParseException("Uncompressed data too large.")
-                            }
-                            read = zis.read(buffer)
-                        }
-                    }
-                }
-                zis.closeEntry()
-                entry = zis.nextEntry
-            }
+    private fun parse(zip: ZipFile): DocxResult {
+        if (zip.size() > MAX_ENTRIES) throw ParseException("Too many entries in DOCX archive.")
+        fun read(name: String): ByteArray? = zip.getEntry(name)?.let { entry ->
+            zip.getInputStream(entry).use { it.readAtMost(MAX_PART_SIZE) } ?: throw ParseException("Uncompressed data too large.")
         }
-        
-        if (paragraphs.isEmpty()) {
-            throw ParseException("No text found in DOCX file.")
-        }
-        
+        val document = read("word/document.xml") ?: throw ParseException("No text found in DOCX file.")
+        val headingStyles = runCatching { read("word/styles.xml")?.let(::parseHeadingStyles) }.getOrNull().orEmpty()
+        val paragraphs = parseDocumentXml(document, headingStyles)
+        if (paragraphs.isEmpty()) throw ParseException("No text found in DOCX file.")
+        val (title, author) = runCatching { read("docProps/core.xml")?.let { parseCoreProps(it.inputStream()) } }.getOrNull()
+            ?: (null to null)
         return DocxResult(title, author, paragraphs)
     }
-    
-    private fun parseDocumentXml(inputStream: InputStream, onBytesRead: (Int) -> Unit): List<Paragraph> {
-        val parser = Xml.newPullParser()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        val wrappedStream = object : InputStream() {
-            override fun read(): Int {
-                val b = inputStream.read()
-                if (b != -1) onBytesRead(1)
-                return b
-            }
-            override fun read(b: ByteArray, off: Int, len: Int): Int {
-                val read = inputStream.read(b, off, len)
-                if (read != -1) onBytesRead(read)
-                return read
+
+    /** Word names a heading style in its own language ("Titre1"), but always calls it "heading 1" inside. */
+    private fun parseHeadingStyles(xml: ByteArray): Set<String> {
+        val parser = parserFor(xml)
+        val styles = mutableSetOf<String>()
+        var style: String? = null
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType != XmlPullParser.START_TAG) continue
+            if (parser.name == "w:style") style = parser.getAttributeValue(null, "w:styleId")
+            if (parser.name == "w:name" && parser.getAttributeValue(null, "w:val").orEmpty().startsWith("heading", ignoreCase = true)) {
+                style?.let(styles::add)
             }
         }
-        
-        parser.setInput(wrappedStream, null)
-        
+        return styles
+    }
+
+    private class Building(val text: StringBuilder = StringBuilder(), var isHeading: Boolean = false, var isList: Boolean = false)
+
+    private fun parseDocumentXml(xml: ByteArray, headingStyles: Set<String>): List<Paragraph> {
+        val parser = parserFor(xml)
         val paragraphs = mutableListOf<Paragraph>()
-        var currentParagraph = java.lang.StringBuilder()
-        var inParagraph = false
+        // A text box is a paragraph inside a paragraph.
+        val open = ArrayDeque<Building>()
         var inText = false
-        var isHeading = false
-        var isList = false
-        
-        var eventType = parser.eventType
-        while (eventType != XmlPullParser.END_DOCUMENT) {
-            when (eventType) {
-                XmlPullParser.START_TAG -> {
-                    val name = parser.name
-                    if (name == "w:p") {
-                        inParagraph = true
-                        currentParagraph.clear()
-                        isHeading = false
-                        isList = false
-                    } else if (name == "w:t") {
-                        inText = true
-                    } else if (name == "w:pStyle") {
-                        val style = parser.getAttributeValue(null, "w:val")
-                        if (style != null && style.startsWith("Heading")) {
-                            isHeading = true
-                        }
-                    } else if (name == "w:numPr") {
-                        isList = true
+        var skipped = 0
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            val paragraph = open.lastOrNull()
+            when (parser.eventType) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    // The same text box again for old versions of Word, and the place text was moved away from.
+                    "mc:Fallback", "w:moveFrom" -> skipped++
+                    "w:p" -> open.addLast(Building())
+                    "w:t" -> inText = true
+                    "w:tab", "w:br", "w:cr" -> paragraph?.text?.append(' ')
+                    "w:noBreakHyphen" -> paragraph?.text?.append('-')
+                    "w:pStyle" -> {
+                        val style = parser.getAttributeValue(null, "w:val").orEmpty()
+                        if (style.startsWith("Heading") || style in headingStyles) paragraph?.isHeading = true
                     }
+                    "w:numPr" -> paragraph?.isList = true
                 }
-                XmlPullParser.TEXT -> {
-                    if (inText) {
-                        currentParagraph.append(parser.text)
-                    }
-                }
-                XmlPullParser.END_TAG -> {
-                    val name = parser.name
-                    if (name == "w:p") {
-                        inParagraph = false
-                        val text = currentParagraph.toString().trim()
-                        if (text.isNotEmpty()) {
-                            val formattedText = if (isList) "- $text" else text
-                            paragraphs.add(Paragraph(formattedText, isHeading))
-                        }
-                    } else if (name == "w:t") {
-                        inText = false
+                XmlPullParser.TEXT -> if (inText && skipped == 0) paragraph?.text?.append(parser.text)
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "mc:Fallback", "w:moveFrom" -> skipped--
+                    "w:t" -> inText = false
+                    "w:p" -> open.removeLastOrNull()?.let { done ->
+                        val text = done.text.toString().trim()
+                        if (text.isNotEmpty()) paragraphs += Paragraph(if (done.isList) "- $text" else text, done.isHeading)
                     }
                 }
             }
-            eventType = parser.next()
         }
         return paragraphs
     }
-    
-    private fun parseCoreProps(inputStream: InputStream, onBytesRead: (Int) -> Unit): Pair<String?, String?> {
+
+    private fun parserFor(xml: ByteArray): XmlPullParser = Xml.newPullParser().apply {
+        setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        setInput(xml.inputStream(), null)
+    }
+
+    private fun parseCoreProps(inputStream: InputStream): Pair<String?, String?> {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        val wrappedStream = object : InputStream() {
-            override fun read(): Int {
-                val b = inputStream.read()
-                if (b != -1) onBytesRead(1)
-                return b
-            }
-            override fun read(b: ByteArray, off: Int, len: Int): Int {
-                val read = inputStream.read(b, off, len)
-                if (read != -1) onBytesRead(read)
-                return read
-            }
-        }
-        parser.setInput(wrappedStream, null)
-        
+        parser.setInput(inputStream, null)
+
         var title: String? = null
         var creator: String? = null
         var inTitle = false

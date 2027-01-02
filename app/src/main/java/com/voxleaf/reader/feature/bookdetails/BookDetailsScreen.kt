@@ -1,5 +1,6 @@
 package com.voxleaf.reader.feature.bookdetails
 
+import com.voxleaf.reader.ui.theme.ReaderSerif
 import com.voxleaf.reader.R
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -13,7 +14,6 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,26 +33,22 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.Button
+import com.voxleaf.reader.core.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import com.voxleaf.reader.core.ui.components.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
@@ -71,7 +66,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -81,8 +75,6 @@ import com.voxleaf.reader.core.ui.BookDetailsMaxContentWidth
 import com.voxleaf.reader.core.ui.components.ErrorState
 import com.voxleaf.reader.core.ui.components.LoadingState
 import com.voxleaf.reader.core.ui.components.toDisplayTitle
-import com.voxleaf.reader.ui.theme.Carbon
-import com.voxleaf.reader.ui.theme.PaleGreen
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -137,9 +129,7 @@ fun BookDetailsScreen(
                                 title = book.title,
                                 bookId = book.id,
                                 coverPath = book.coverImagePath,
-                                showTitle = false,
-                                initialSize = 56.sp,
-                                cornerRadius = 10,
+                                cornerRadius = 6,
                                 sharedScope = sharedScope,
                                 animatedScope = animatedScope,
                                 modifier = Modifier.width(120.dp).height(170.dp)
@@ -147,8 +137,7 @@ fun BookDetailsScreen(
                             Spacer(modifier = Modifier.height(20.dp))
                             Text(
                                 text = book.title.toDisplayTitle(),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = ReaderSerif),
                                 textAlign = TextAlign.Center,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
@@ -181,7 +170,6 @@ fun BookDetailsScreen(
                         Button(
                             onClick = { onNavigateToReader(book.id, null) },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
-                            shape = CircleShape,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 52.dp)
@@ -504,9 +492,8 @@ private fun formatBytes(bytes: Long): String = when {
 @Composable
 private fun SectionLabel(text: String) {
     Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        letterSpacing = 0.08.em,
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(bottom = 10.dp)
     )
@@ -525,10 +512,10 @@ private fun DetailsOutlineButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(12.dp),
         // Was a hardcoded white at 12%, which is invisible on the light canvas.
         border = BorderStroke(1.dp, (contentColor ?: MaterialTheme.colorScheme.outline).copy(alpha = 0.5f)),
         colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = contentColor ?: MaterialTheme.colorScheme.onSurface
         ),
         modifier = modifier.heightIn(min = 48.dp)
@@ -550,7 +537,6 @@ private fun ChapterRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -584,7 +570,7 @@ private fun ChapterRow(
 private fun StatusDot(state: ChapterState) {
     when (state) {
         ChapterState.Played -> Box(
-            modifier = Modifier.size(8.dp).clip(CircleShape).background(PaleGreen)
+            modifier = Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
         )
         ChapterState.Current -> Box(
             modifier = Modifier.size(8.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)

@@ -1,0 +1,195 @@
+name: PC look build
+
+on:
+  push:
+    branches: [pc-look]
+    paths-ignore: [scripts/phone-engine/**, scripts/voice-*.py, .github/workflows/phone-engine.yml, .github/workflows/voice-speed.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-look
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      # Robolectric downloads its Android jars while the tests run, and that download sometimes drops.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Unit tests
+        run: bash ./gradlew --no-configuration-cache -Proborazzi.test.record=true :app:testGoogleDebugUnitTest --continue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/tests
+            app/build/test-results
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: app/build/outputs/roborazzi
+          if-no-files-found: ignore
+      # The same pictures in the log, for reviewing where artifact downloads are blocked.
+      - name: Screens as text
+        if: always()
+        run: |
+          echo "SCREENS-BEGIN"
+          tar -cz -C app/build/outputs roborazzi | base64 -w 4000 || true
+          echo "SCREENS-END"
+
+  huawei:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      # Robolectric downloads its Android jars while the tests run, and that download sometimes drops.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Huawei unit tests
+        run: bash ./gradlew --no-configuration-cache :app:testHuaweiDebugUnitTest --continue
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # Draft releases, which only the repository's owner sees, are invisible to a read-only token.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Fetch the natural voices
+        run: bash scripts/fetch-kokoro.sh en
+      # Android only installs over an app signed with the same key, and every runner makes its own.
+      # This key signs test builds and nothing else; it is kept on the draft release, not in git.
+      - name: Use one key for every test app
+        run: |
+          mkdir -p ~/.android
+          if ! gh release download vox-reader-test -R "$GITHUB_REPOSITORY" -p test-app.keystore -O ~/.android/debug.keystore; then
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Vox Reader test"
+            cp ~/.android/debug.keystore test-app.keystore
+            gh release upload vox-reader-test test-app.keystore -R "$GITHUB_REPOSITORY"
+          fi
+      - name: Build the test app
+        run: bash ./gradlew --no-configuration-cache :app:assembleGoogleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-app
+          path: app/build/outputs/apk/google/debug/*.apk
+      - name: Put the test app on the draft release
+        run: |
+          cp app/build/outputs/apk/google/debug/*.apk Vox-Reader-test-new.apk
+          sha256sum Vox-Reader-test-new.apk
+          gh release upload vox-reader-test Vox-Reader-test-new.apk -R "$GITHUB_REPOSITORY" --clobber
+
+  # The same app for the emulated phone's own processor, now and as it was when the faults were found.
+  apk-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        version: [now, before]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.version == 'before' && '1d2978de8ac9a27ee1d36c17aa2d67857dcdb549' || github.sha }}
+      - id: saved
+        if: matrix.version == 'before'
+        uses: actions/cache@v4
+        with:
+          path: built
+          key: emulator-app-before-faults
+      - if: steps.saved.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - if: steps.saved.outputs.cache-hit != 'true'
+        run: |
+          bash scripts/fetch-kokoro.sh en
+          sed -i 's/abiFilters += "arm64-v8a"/abiFilters += "x86_64"/' app/build.gradle.kts
+          bash ./gradlew --no-configuration-cache -PtestAbi=x86_64 :app:assembleGoogleDebug
+          mkdir -p built && cp app/build/outputs/apk/google/debug/*.apk built/app.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-app-${{ matrix.version }}
+          path: built/app.apk
+
+  phone:
+    needs: [apk, apk-emulator]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The first test app had the faults, so it shows the check can find them, and gives the
+        # "before" times.
+        check: [walk, faults, faults-before, wide, rest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          # The engine's ARM form stops inside the emulator's translator; phone-engine.yml runs it on a real ARM processor.
+          name: ${{ matrix.check == 'faults-before' && 'emulator-app-before' || 'emulator-app-now' }}
+          path: apk
+      - name: Run the test app on an emulated phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME=$HOME/.android/avd && mkdir -p "$ANDROID_AVD_HOME"
+          SDK=$ANDROID_HOME; BIN=$SDK/cmdline-tools/latest/bin
+          IMG="system-images;android-34;google_apis;x86_64"
+          yes | $BIN/sdkmanager "$IMG" emulator platform-tools > /dev/null
+          echo no | $BIN/avdmanager create avd -n phone -k "$IMG" -d pixel_6 --force
+          export PATH=$SDK/platform-tools:$PATH
+          $SDK/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
+          case ${{ matrix.check }} in
+            walk) bash scripts/phone-check.sh apk/*.apk ;;
+            faults) bash scripts/phone-faults.sh apk/*.apk ;;
+            wide) bash scripts/phone-wide.sh apk/*.apk ;;
+            rest) bash scripts/phone-rest.sh apk/*.apk ;;
+            faults-before)
+              bash scripts/phone-faults.sh apk/*.apk || echo "The first test app has these faults, as expected." ;;
+          esac
+      - name: Pictures as text
+        if: always()
+        run: |
+          echo "SCREENS-BEGIN"
+          python3 -m pip -q install pillow >/dev/null 2>&1 || true
+          python3 -c "import glob; from PIL import Image; [Image.open(f).convert('RGB').resize((540,1200)).quantize(64).save(f) for f in glob.glob('phone/*.png')]" || true
+          tar -cz $(ls phone/*.png phone/*.wav 2>/dev/null) | base64 -w 4000 || true
+          echo "SCREENS-END"

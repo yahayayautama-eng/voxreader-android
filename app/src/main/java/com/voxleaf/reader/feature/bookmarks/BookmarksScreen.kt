@@ -1,5 +1,7 @@
 package com.voxleaf.reader.feature.bookmarks
 
+import com.voxleaf.reader.ui.theme.ReaderSerif
+import androidx.compose.material3.HorizontalDivider
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
@@ -21,24 +23,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.Search
+import com.voxleaf.reader.core.ui.components.VoxIcons
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,7 +60,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,7 +75,6 @@ import com.voxleaf.reader.core.ui.components.toDisplayTitle
 import com.voxleaf.reader.domain.repository.BookRepository
 import com.voxleaf.reader.domain.repository.Bookmark
 import com.voxleaf.reader.domain.repository.Highlight
-import com.voxleaf.reader.ui.theme.BrandItalic
 import com.voxleaf.reader.ui.theme.HighlightColor
 import com.voxleaf.reader.ui.theme.SpineColor
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -345,15 +345,11 @@ internal fun BookmarksScreenContent(
 
 @Composable
 private fun BookmarksHeader(uiState: BookmarksUiState, context: Context) {
-    Column(modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 20.dp)) {
+    Column(modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.title_bookmarks),
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = BrandItalic,
-                    fontStyle = FontStyle.Italic,
-                    fontWeight = FontWeight.SemiBold
-                ),
+                style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.weight(1f)
             )
             if (uiState.selectedTab == SavedItemsTab.HIGHLIGHTS && uiState.allHighlightShelves.isNotEmpty()) {
@@ -377,6 +373,12 @@ private fun BookmarksHeader(uiState: BookmarksUiState, context: Context) {
                 }
             }
         }
+        Text(
+            text = stringResource(R.string.bookmarks_tagline),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
         if (uiState.selectedTab == SavedItemsTab.HIGHLIGHTS && uiState.allHighlightShelves.isNotEmpty()) {
             Text(
                 text = stringResource(R.string.highlights_export_scope),
@@ -389,15 +391,17 @@ private fun BookmarksHeader(uiState: BookmarksUiState, context: Context) {
 
 @Composable
 internal fun SavedItemsTabs(selectedTab: SavedItemsTab, onTabSelect: (SavedItemsTab) -> Unit) {
-    ScrollableTabRow(
+    TabRow(
         selectedTabIndex = selectedTab.ordinal,
-        edgePadding = 20.dp,
+        containerColor = MaterialTheme.colorScheme.background,
+        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
     ) {
         SavedItemsTab.entries.forEach { tab ->
             Tab(
                 selected = tab == selectedTab,
                 onClick = { onTabSelect(tab) },
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 text = {
                     Text(
                         stringResource(tab.labelRes),
@@ -418,19 +422,31 @@ private fun SavedItemsControls(
     onSortSelect: (SavedItemsSort) -> Unit
 ) {
     var sortExpanded by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         OutlinedTextField(
             value = uiState.query,
             onValueChange = onQueryChange,
-            placeholder = { Text(stringResource(R.string.bookmarks_search_placeholder)) },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            placeholder = {
+                Text(
+                    stringResource(R.string.bookmarks_search_placeholder),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
             trailingIcon = if (uiState.query.isNotEmpty()) {
                 {
                     IconButton(onClick = { onQueryChange("") }) {
                         Icon(Icons.Outlined.Close, stringResource(R.string.bookmarks_clear_search))
                     }
                 }
-            } else null,
+            } else {
+                { Icon(VoxIcons.Search, contentDescription = null, modifier = Modifier.size(22.dp)) }
+            },
+            textStyle = MaterialTheme.typography.bodyMedium,
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            ),
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -439,11 +455,12 @@ private fun SavedItemsControls(
             val sortDescription = stringResource(R.string.bookmarks_sort_description, sortLabel)
             TextButton(
                 onClick = { sortExpanded = true },
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                contentPadding = PaddingValues(0.dp),
                 modifier = Modifier.semantics { contentDescription = sortDescription }
             ) {
-                Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.bookmarks_sort_current, sortLabel), maxLines = 2)
+                Icon(VoxIcons.Down, contentDescription = null, modifier = Modifier.size(20.dp))
             }
             DropdownMenu(sortExpanded, onDismissRequest = { sortExpanded = false }) {
                 SavedItemsSort.entries.forEach { sort ->
@@ -509,7 +526,7 @@ private fun SavedItemsList(
                 }
             ),
             message = stringResource(R.string.saved_items_no_results_message),
-            icon = Icons.Outlined.Search,
+            icon = VoxIcons.Search,
             modifier = Modifier.fillMaxSize()
         )
         showingBookmarks -> BookmarkList(uiState.bookmarkShelves, onNavigateToReader, onDeleteBookmark)
@@ -524,8 +541,7 @@ private fun BookmarkList(
     onDelete: (Bookmark) -> Unit
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         shelves.forEach { shelf ->
@@ -536,7 +552,6 @@ private fun BookmarkList(
                 val bookmark = shelf.bookmarks[index]
                 BookmarkRow(
                     bookmark,
-                    SpineColor.forKey(shelf.bookId),
                     onClick = { onNavigateToReader(bookmark) },
                     onDelete = { onDelete(bookmark) }
                 )
@@ -553,8 +568,7 @@ private fun HighlightList(
     onDelete: (Highlight) -> Unit
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         shelves.forEach { shelf ->
@@ -619,114 +633,98 @@ private fun ShelfHeader(bookId: String, bookTitle: String, count: Int) {
 }
 
 @Composable
-private fun HighlightRow(highlight: Highlight, onClick: () -> Unit, onDelete: () -> Unit) {
-    val marker = HighlightColor.at(highlight.colorIndex)
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
-            .testTag("highlight_card_${highlight.id}")
-    ) {
-        Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-            Box(Modifier.width(4.dp).fillMaxHeight().background(marker.fill))
-            Row(
-                modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                SavedItemText(
-                    chapterTitle = highlight.chapterTitle,
-                    chapterIndex = highlight.chapterIndex,
-                    sentenceIndex = highlight.sentenceIndex,
-                    timestamp = highlight.timestamp,
-                    text = highlight.text,
-                    note = highlight.note,
-                    maxTextLines = 4,
-                    modifier = Modifier.weight(1f)
-                )
-                RemoveButton(R.string.highlight_remove, "delete_highlight_${highlight.id}", onDelete)
-            }
-        }
-    }
-}
+private fun HighlightRow(highlight: Highlight, onClick: () -> Unit, onDelete: () -> Unit) = SavedRow(
+    chapterTitle = highlight.chapterTitle,
+    chapterIndex = highlight.chapterIndex,
+    sentenceIndex = highlight.sentenceIndex,
+    timestamp = highlight.timestamp,
+    text = highlight.text,
+    note = highlight.note,
+    marker = HighlightColor.at(highlight.colorIndex).fill,
+    onClick = onClick,
+    modifier = Modifier.testTag("highlight_card_${highlight.id}")
+) { RemoveButton(R.string.highlight_remove, "delete_highlight_${highlight.id}", onDelete) }
 
 @Composable
-private fun BookmarkRow(bookmark: Bookmark, spine: SpineColor, onClick: () -> Unit, onDelete: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
-            .testTag("bookmark_card_${bookmark.id}")
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Box(Modifier.padding(top = 6.dp).size(6.dp).clip(CircleShape).background(spine.fill))
-            Spacer(Modifier.width(8.dp))
-            SavedItemText(
-                chapterTitle = bookmark.chapterTitle,
-                chapterIndex = bookmark.chapterIndex,
-                sentenceIndex = bookmark.sentenceIndex,
-                timestamp = bookmark.timestamp,
-                text = bookmark.textSnippet,
-                note = bookmark.note,
-                maxTextLines = 3,
-                modifier = Modifier.weight(1f)
-            )
-            RemoveButton(R.string.bookmark_remove, "delete_bookmark_${bookmark.id}", onDelete)
-        }
-    }
-}
+private fun BookmarkRow(bookmark: Bookmark, onClick: () -> Unit, onDelete: () -> Unit) = SavedRow(
+    chapterTitle = bookmark.chapterTitle,
+    chapterIndex = bookmark.chapterIndex,
+    sentenceIndex = bookmark.sentenceIndex,
+    timestamp = bookmark.timestamp,
+    text = bookmark.textSnippet,
+    note = bookmark.note,
+    marker = null,
+    onClick = onClick,
+    modifier = Modifier.testTag("bookmark_card_${bookmark.id}")
+) { RemoveButton(R.string.bookmark_remove, "delete_bookmark_${bookmark.id}", onDelete) }
 
+/** A saved place: where it is in small type, the words themselves in the book face, a hairline below. */
 @Composable
-private fun SavedItemText(
+private fun SavedRow(
     chapterTitle: String,
     chapterIndex: Int,
     sentenceIndex: Int,
     timestamp: Long,
     text: String,
     note: String?,
-    maxTextLines: Int,
-    modifier: Modifier = Modifier
+    marker: Color?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit
 ) {
-    Column(modifier) {
-        Text(
-            chapterTitle,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            stringResource(R.string.saved_item_location, chapterIndex + 1, sentenceIndex + 1),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            stringResource(R.string.saved_item_saved_date, formatSavedAt(timestamp)),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            lineHeight = 21.sp,
-            maxLines = maxTextLines,
-            overflow = TextOverflow.Ellipsis
-        )
-        note?.takeIf { it.isNotBlank() }?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
+    Column {
+        Row(
+            verticalAlignment = Alignment.Top,
+            modifier = modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .clickable(role = Role.Button, onClick = onClick)
+        ) {
+            marker?.let {
+                Box(Modifier.padding(vertical = 14.dp).width(4.dp).fillMaxHeight().background(it))
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.weight(1f).padding(vertical = 14.dp)
+            ) {
+                Text(
+                    chapterTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    stringResource(R.string.saved_item_location, chapterIndex + 1, sentenceIndex + 1),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReaderSerif, fontSize = 17.sp),
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+                note?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    stringResource(R.string.saved_item_saved_date, formatSavedAt(timestamp)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            trailing()
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

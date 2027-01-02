@@ -10,24 +10,29 @@ import com.voxleaf.reader.domain.repository.Bookmark
 import com.voxleaf.reader.domain.repository.Highlight
 import com.voxleaf.reader.domain.model.tts.TextChunk
 import com.voxleaf.reader.tts.EngineId
-import com.voxleaf.reader.tts.ListeningTracker
 import com.voxleaf.reader.tts.NowPlaying
 import com.voxleaf.reader.tts.TtsChapter
 import com.voxleaf.reader.tts.TtsManager
+import com.voxleaf.reader.tts.TtsState
+import com.voxleaf.reader.billing.ProStore
+import kotlinx.coroutines.flow.Flow
+import com.voxleaf.reader.tts.sentenceAfterSeconds
 import com.voxleaf.reader.tts.TtsTextParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.sign
 
 @HiltViewModel
 class ReaderViewModel @Inject constructor(
@@ -35,18 +40,22 @@ class ReaderViewModel @Inject constructor(
     private val bookRepository: BookRepository,
     private val ttsManager: TtsManager,
     private val appSettingsManager: AppSettingsManager,
-    private val listeningTracker: ListeningTracker
+    proStore: ProStore
 ) : ViewModel() {
+
+    val isPro: Flow<Boolean> = proStore.isPro
 
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
 
     private var sentences: List<String> = emptyList()
     private var highlightsJob: Job? = null
+    private var startedOnOpen = false
     private var allHighlights: List<Highlight> = emptyList()
 
     init {
         observeTtsState()
+        ttsManager.refreshVoices()
 
         viewModelScope.launch {
             combine(
@@ -55,7 +64,7 @@ class ReaderViewModel @Inject constructor(
                 appSettingsManager.readerFontSizeFlow,
                 appSettingsManager.readerLineSpacingFlow
             ) { theme, family, size, spacing ->
-                val parsedTheme = try { ReaderTheme.valueOf(theme) } catch (_: Exception) { ReaderTheme.NIGHT }
+                val parsedTheme = try { ReaderTheme.valueOf(theme) } catch (_: Exception) { ReaderTheme.APP }
                 val parsedFamily = try { ReaderFontFamily.valueOf(family) } catch (_: Exception) { ReaderFontFamily.SERIF }
                 _uiState.update {
                     it.copy(
@@ -88,44 +97,51 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private fun observeTtsState() {
+    init {
         viewModelScope.launch {
-            ttsManager.state.collect { ttsState ->
-                // TtsManager is a singleton shared across every open book, so its transport
-                // flags belong to whatever book is actually playing — not necessarily this
-                // screen's book. Mirroring them unconditionally made a fresh book's play button
-                // control whatever was already playing instead of starting itself.
-                val ownsPlayback = ttsState.nowPlaying?.bookId == _uiState.value.book?.id
-                _uiState.update {
-                    it.copy(
-                        isTtsPlaying = ownsPlayback && ttsState.isSpeaking,
-                        isTtsPaused = ownsPlayback && ttsState.isPaused,
-                        isTtsPreparing = ownsPlayback && ttsState.isPreparing,
-                        currentSentenceIndex = if (ownsPlayback) ttsState.currentSentenceIndex else it.currentSentenceIndex,
-                        ttsRate = ttsState.speechRate,
-                        ttsEngineId = ttsState.engineId,
-                        ttsVoice = ttsState.selectedVoicePath,
-                        availableVoices = ttsState.availableVoices,
-                        ttsErrorMessage = if (ownsPlayback) ttsState.errorMessage else it.ttsErrorMessage,
-                        sleepTimerMinutes = ttsState.sleepTimerMinutes
-                    )
-                }
-                if (ownsPlayback) {
-                    followPlaybackChapter(ttsState.nowPlaying)
-                    // Hands-free listening never calls the manual seek/skip paths that used to be
-                    // the only place progress got saved, so an autonomous sentence advance (the
-                    // common case) was never persisted — resuming after a kill landed wherever the
-                    // listener last tapped, not where they last heard.
-                    val book = _uiState.value.book
-                    if (book != null) {
-                        saveProgress(book.id, ttsState.nowPlaying?.chapterIndex ?: _uiState.value.currentChapterIndex, ttsState.currentSentenceIndex)
-                    }
-                }
+            appSettingsManager.highlightSentencesFlow.collect { enabled ->
+                _uiState.update { it.copy(tintSpokenSentence = enabled) }
             }
         }
     }
 
-    private fun followPlaybackChapter(playing: NowPlaying?) {
+    private fun observeTtsState() {
+        viewModelScope.launch {
+            ttsManager.state.collect(::showPlayback)
+        }
+    }
+
+    private fun showPlayback(ttsState: TtsState) {
+        // TtsManager is a singleton shared across every open book, so its transport
+        // flags belong to whatever book is actually playing — not necessarily this
+        // screen's book. Mirroring them unconditionally made a fresh book's play button
+        // control whatever was already playing instead of starting itself.
+        val ownsPlayback = ttsState.nowPlaying?.bookId == _uiState.value.book?.id
+        _uiState.update {
+            it.copy(
+                isTtsPlaying = ownsPlayback && ttsState.isSpeaking,
+                isTtsPaused = ownsPlayback && ttsState.isPaused,
+                isTtsPreparing = ownsPlayback && ttsState.isPreparing,
+                isFinished = ownsPlayback && ttsState.isFinished,
+                currentSentenceIndex = if (ownsPlayback) ttsState.currentSentenceIndex else it.currentSentenceIndex,
+                ttsRate = ttsState.speechRate,
+                ttsEngineId = ttsState.engineId,
+                ttsVoice = ttsState.selectedVoicePath,
+                availableVoices = ttsState.availableVoices,
+                ttsErrorMessage = if (ownsPlayback) ttsState.errorMessage else it.ttsErrorMessage,
+                sleepTimerMinutes = ttsState.sleepTimerMinutes
+            )
+        }
+        val book = _uiState.value.book
+        if (ownsPlayback && book != null) {
+            followPlaybackChapter(ttsState.nowPlaying, ttsState.currentSentenceIndex)
+            // Hands-free listening never calls the manual seek/skip paths, so each sentence the
+            // voice moves on to is saved as it comes.
+            saveProgress(book.id, ttsState.nowPlaying?.chapterIndex ?: _uiState.value.currentChapterIndex, ttsState.currentSentenceIndex)
+        }
+    }
+
+    private fun followPlaybackChapter(playing: NowPlaying?, sentenceIndex: Int) {
         val state = _uiState.value
         val book = state.book ?: return
         if (playing?.bookId != book.id || playing.chapterIndex == state.currentChapterIndex) return
@@ -135,14 +151,13 @@ class ReaderViewModel @Inject constructor(
             it.copy(
                 currentChapterIndex = playing.chapterIndex,
                 currentChapter = chapter,
-                currentSentenceIndex = 0,
+                currentSentenceIndex = sentenceIndex,
                 textChunks = sentences.mapIndexed { index, text ->
                     TextChunk(id = "${book.id}:${playing.chapterIndex}:$index", text = text)
                 }
             )
         }
         publishChapterHighlights()
-        saveProgress(book.id, playing.chapterIndex, 0)
     }
 
     /**
@@ -170,12 +185,12 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    fun loadBook(bookId: String, bookmarkChapterIndex: Int? = null, bookmarkSentenceIndex: Int? = null) {
+    fun loadBook(bookId: String, bookmarkChapterIndex: Int? = null, bookmarkSentenceIndex: Int? = null, listen: Boolean = false) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
+            ttsManager.prepareVoice(load = true)
             val book = bookRepository.getBookById(bookId)
             if (book != null) {
-                listeningTracker.setCurrentBook(bookId)
                 observeHighlights(bookId)
                 val chapterIndex = (bookmarkChapterIndex ?: book.currentChapterIndex)
                     .coerceIn(0, (book.chapters.size - 1).coerceAtLeast(0))
@@ -195,10 +210,31 @@ class ReaderViewModel @Inject constructor(
                         }
                     )
                 }
-                followPlaybackChapter(ttsManager.state.value.nowPlaying)
+                // The book may be playing or paused already, started before this screen opened. Nothing
+                // new arrives for that until the next sentence, and until then Play looked unpressed.
+                showPlayback(ttsManager.state.value)
+                startOnOpen(book, listen)
             } else {
                 _uiState.update { it.copy(isLoading = false, errorMessage = context.getString(R.string.book_not_found)) }
             }
+        }
+    }
+
+    /** Starts the voice once per opening: turning the phone reloads the book and must not restart it. */
+    private suspend fun startOnOpen(book: com.voxleaf.reader.domain.repository.Book, listen: Boolean) {
+        if (startedOnOpen) return
+        startedOnOpen = true
+        if (!listen && appSettingsManager.autoPlayFlow.firstOrNull() != true) return
+        // The saved voice arrives with the voice list; starting earlier would open in the default one.
+        val tts = withTimeoutOrNull(VOICE_WAIT_MS) { ttsManager.state.first { !it.isLoadingVoices } }
+            ?: ttsManager.state.value
+        val thisBook = tts.nowPlaying?.bookId == book.id
+        when {
+            thisBook && tts.isPaused -> ttsManager.resume()
+            thisBook && (tts.isSpeaking || tts.isPreparing) -> Unit
+            // The setting never interrupts another book; a listen button is a request to switch.
+            !listen && tts.nowPlaying != null -> Unit
+            else -> playBook(book, _uiState.value.currentChapterIndex, _uiState.value.currentSentenceIndex)
         }
     }
 
@@ -210,6 +246,8 @@ class ReaderViewModel @Inject constructor(
                     ttsManager.pause()
                 } else if (state.isTtsPaused) {
                     ttsManager.resume()
+                } else if (state.isTtsPreparing || state.isFinished) {
+                    ttsManager.togglePlayback()
                 } else {
                     state.book?.let { book ->
                         playBook(book, state.currentChapterIndex, state.currentSentenceIndex)
@@ -240,7 +278,18 @@ class ReaderViewModel @Inject constructor(
                 if (wasPlaying) {
                     playBook(book, newIndex, 0)
                 } else {
-                    ttsManager.stop()
+                    ttsManager.stopBook(book.id)
+                }
+            }
+            is ReaderUiAction.OnJumpTo -> {
+                val book = _uiState.value.book ?: return
+                val playing = _uiState.value.isTtsPlaying || _uiState.value.isTtsPreparing
+                if (playing) {
+                    playBook(book, action.chapterIndex, action.sentenceIndex)
+                } else {
+                    ttsManager.stopBook(book.id)
+                    saveProgress(book.id, action.chapterIndex, action.sentenceIndex)
+                    loadBook(book.id, action.chapterIndex, action.sentenceIndex)
                 }
             }
             is ReaderUiAction.OnChangeTheme -> {
@@ -275,16 +324,16 @@ class ReaderViewModel @Inject constructor(
             is ReaderUiAction.OnAddBookmark -> {
                 val state = _uiState.value
                 val book = state.book ?: return
-                val chapter = state.currentChapter ?: return
-                val currentText = sentences.getOrNull(state.currentSentenceIndex)
+                val chapter = book.chapters.getOrNull(action.chapterIndex) ?: return
+                val currentText = TtsTextParser.sentences(chapter.content).getOrNull(action.sentenceIndex)
                     ?: chapter.content.take(120)
 
                 viewModelScope.launch {
                     val bookmark = Bookmark(
                         id = "bm_${System.currentTimeMillis()}",
                         bookId = book.id,
-                        chapterIndex = state.currentChapterIndex,
-                        sentenceIndex = state.currentSentenceIndex,
+                        chapterIndex = action.chapterIndex,
+                        sentenceIndex = action.sentenceIndex,
                         chapterTitle = chapter.title,
                         textSnippet = currentText,
                         note = action.note.ifBlank { null }
@@ -297,35 +346,37 @@ class ReaderViewModel @Inject constructor(
             }
             is ReaderUiAction.OnStartMarking -> {
                 val index = action.sentenceIndex.takeIf { it in sentences.indices } ?: return
-                _uiState.update { it.copy(markingSentenceIndex = index) }
+                _uiState.update {
+                    val title = it.currentChapter?.title.orEmpty()
+                    it.copy(
+                        marking = MarkedSentence(it.currentChapterIndex, index, title, sentences[index], it.chapterHighlights[index])
+                    )
+                }
             }
             ReaderUiAction.OnDismissMarking -> {
-                _uiState.update { it.copy(markingSentenceIndex = null) }
+                _uiState.update { it.copy(marking = null) }
             }
             is ReaderUiAction.OnSaveHighlight -> {
                 val state = _uiState.value
                 val book = state.book ?: return
-                val chapter = state.currentChapter ?: return
-                val sentenceIndex = state.markingSentenceIndex ?: return
-                val text = sentences.getOrNull(sentenceIndex) ?: return
-                val existing = state.chapterHighlights[sentenceIndex]
+                val marked = state.marking ?: return
 
                 viewModelScope.launch {
                     bookRepository.addHighlight(
                         Highlight(
                             // Reusing the existing id makes recoloring or annotating an update, not a duplicate.
-                            id = existing?.id ?: "hl_${System.currentTimeMillis()}",
+                            id = marked.existing?.id ?: "hl_${System.currentTimeMillis()}",
                             bookId = book.id,
-                            chapterIndex = state.currentChapterIndex,
-                            sentenceIndex = sentenceIndex,
-                            chapterTitle = chapter.title,
-                            text = text,
+                            chapterIndex = marked.chapterIndex,
+                            sentenceIndex = marked.sentenceIndex,
+                            chapterTitle = marked.chapterTitle,
+                            text = marked.text,
                             colorIndex = action.colorIndex,
                             note = action.note.ifBlank { null }
                         )
                     )
                     _uiState.update {
-                        it.copy(markingSentenceIndex = null, bookmarkAddedMessage = context.getString(R.string.reader_passage_highlighted))
+                        it.copy(marking = null, bookmarkAddedMessage = context.getString(R.string.reader_passage_highlighted))
                     }
                     delay(2000)
                     _uiState.update { it.copy(bookmarkAddedMessage = null) }
@@ -335,43 +386,23 @@ class ReaderViewModel @Inject constructor(
                 val state = _uiState.value
                 val book = state.book ?: return
                 viewModelScope.launch {
-                    bookRepository.removeHighlightAt(book.id, state.currentChapterIndex, action.sentenceIndex)
-                    _uiState.update { it.copy(markingSentenceIndex = null) }
+                    bookRepository.removeHighlightAt(book.id, state.marking?.chapterIndex ?: state.currentChapterIndex, action.sentenceIndex)
+                    _uiState.update { it.copy(marking = null) }
                 }
             }
-            ReaderUiAction.OnPreviousSentence -> {
-                val newIndex = (_uiState.value.currentSentenceIndex - 1).coerceAtLeast(0)
-                _uiState.update { it.copy(currentSentenceIndex = newIndex) }
-                val state = _uiState.value
-                state.book?.let { saveProgress(it.id, state.currentChapterIndex, newIndex) }
-                if (state.isTtsPlaying && state.book != null) {
-                    ttsManager.seekToSentence(newIndex)
-                }
-            }
-            ReaderUiAction.OnNextSentence -> {
-                val newIndex = (_uiState.value.currentSentenceIndex + 1).coerceAtMost(maxOf(0, sentences.size - 1))
-                _uiState.update { it.copy(currentSentenceIndex = newIndex) }
-                val state = _uiState.value
-                state.book?.let { saveProgress(it.id, state.currentChapterIndex, newIndex) }
-                if (state.isTtsPlaying && state.book != null) {
-                    ttsManager.seekToSentence(newIndex)
-                }
-            }
+            ReaderUiAction.OnPreviousSentence -> skip({ it.skip(-1) }) { it - 1 }
+            ReaderUiAction.OnNextSentence -> skip({ it.skip(+1) }) { it + 1 }
             is ReaderUiAction.OnSeekToSentence -> {
                 val newIndex = action.sentenceIndex.coerceIn(0, (sentences.size - 1).coerceAtLeast(0))
                 _uiState.update { it.copy(currentSentenceIndex = newIndex) }
                 val state = _uiState.value
                 state.book?.let { saveProgress(it.id, state.currentChapterIndex, newIndex) }
-                if (state.isTtsPlaying && state.book != null) {
+                if (ownsPlayback()) {
                     ttsManager.seekToSentence(newIndex)
                 }
             }
-            ReaderUiAction.OnSkipBack -> {
-                seekBySeconds(-SKIP_SECONDS, sentences)
-            }
-            ReaderUiAction.OnSkipForward -> {
-                seekBySeconds(SKIP_SECONDS, sentences)
-            }
+            ReaderUiAction.OnSkipBack -> skipSeconds(-SKIP_SECONDS)
+            ReaderUiAction.OnSkipForward -> skipSeconds(SKIP_SECONDS)
             is ReaderUiAction.OnSleepTimer -> {
                 ttsManager.setSleepTimer(action.minutes)
             }
@@ -395,32 +426,35 @@ class ReaderViewModel @Inject constructor(
         )
     }
 
+    /** Whether the player is holding this book: speaking, getting ready, paused or at its end. */
+    private fun ownsPlayback(): Boolean {
+        val playing = ttsManager.state.value.nowPlaying ?: return false
+        return playing.bookId == _uiState.value.book?.id
+    }
+
     /**
-     * Skips by listening time rather than by a fixed sentence count. Sentences run anywhere from three
-     * to sixty words, so "back 3 sentences" moved an unpredictable distance; walking the word counts
-     * at the current speech rate lands close to the ±15s a listener expects.
+     * While the player holds this book it does the moving, chapter ends included, and this screen
+     * follows it. Otherwise only the place on the page moves, for Play to start from.
      */
-    private fun seekBySeconds(deltaSeconds: Int, sentences: List<String>) {
-        if (sentences.isEmpty()) return
+    private fun skip(inPlayer: (TtsManager) -> Unit, onPage: (Int) -> Int) {
+        if (ownsPlayback()) return inPlayer(ttsManager)
         val state = _uiState.value
-        val wordsPerSecond = (WORDS_PER_MINUTE * state.ttsRate) / 60f
-        var budget = kotlin.math.abs(deltaSeconds) * wordsPerSecond
-        val step = if (deltaSeconds < 0) -1 else 1
-        var index = state.currentSentenceIndex
-
-        while (budget > 0) {
-            val next = index + step
-            if (next < 0 || next > sentences.lastIndex) break
-            index = next
-            budget -= sentences[index].split(Regex("\\s+")).count { it.isNotBlank() }
+        val book = state.book ?: return
+        if (sentences.isEmpty()) return
+        val target = onPage(state.currentSentenceIndex)
+        if (target > sentences.lastIndex && state.currentChapterIndex < book.chapters.lastIndex) {
+            handleAction(ReaderUiAction.OnChangeChapter(state.currentChapterIndex + 1))
+            return
         }
+        val index = target.coerceIn(0, sentences.lastIndex)
+        _uiState.update { it.copy(currentSentenceIndex = index) }
+        saveProgress(book.id, state.currentChapterIndex, index)
+    }
 
-        val newIndex = index.coerceIn(0, sentences.lastIndex)
-        _uiState.update { it.copy(currentSentenceIndex = newIndex) }
-        state.book?.let { saveProgress(it.id, state.currentChapterIndex, newIndex) }
-        if (state.isTtsPlaying && state.book != null) {
-            ttsManager.seekToSentence(newIndex)
-        }
+    /** Sentences run from three to sixty words, so this counts words at the current speed. */
+    private fun skipSeconds(deltaSeconds: Int) = skip({ it.skipSeconds(deltaSeconds) }) { current ->
+        val target = sentenceAfterSeconds(sentences, current, deltaSeconds, _uiState.value.ttsRate)
+        if (target != current) target else current + deltaSeconds.sign
     }
 
     private fun saveProgress(bookId: String, chapterIndex: Int, sentenceIndex: Int) {
@@ -429,10 +463,9 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private companion object {
-        // Matches the Replay10 / Forward10 icons in the player; the control must not claim a jump it doesn't make.
-        const val SKIP_SECONDS = 10
-        // Conversational narration pace; the rate multiplier scales it.
-        const val WORDS_PER_MINUTE = 155f
+    companion object {
+        /** The number drawn inside the player's back and forward arrows. */
+        const val SKIP_SECONDS = 15
+        private const val VOICE_WAIT_MS = 5_000L
     }
 }

@@ -4,12 +4,14 @@ import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
 import com.k2fsa.sherpa.onnx.OfflineTts
+import com.voxleaf.reader.BuildConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -19,8 +21,9 @@ import javax.inject.Singleton
  * Offline neural speech run through sherpa-onnx, from two bundled models:
  *
  * - A Piper/VITS LibriTTS model: English only, small and fast, the default narrator.
- * - Kokoro v1.1: English and Mandarin, much larger and slower, but the only bundled voice that
- *   reads Chinese and the higher-quality choice for English.
+ * - Kokoro, much larger and slower but better to listen to. Which one depends on the store build:
+ *   v1.1 reads English and Mandarin; v0.19 carries the Windows app's eleven English voices
+ *   ([BuildConfig.WINDOWS_VOICES]) and cannot read Chinese.
  *
  * sherpa-onnx ships its own prebuilt native library and phonemizes internally via espeak-ng, so the
  * assets are just each model, its token table, and one shared espeak data directory. The two models
@@ -42,12 +45,17 @@ class SherpaTtsEngine @Inject constructor(
     private val legacyKokoroDir = File(runtimeDir, KOKORO_DIR)
     private val liveOutputDir = File(context.filesDir, "sherpa-playback")
 
+    private val turns = SpeechTurns()
+    private val cache = SpeechCache(File(context.cacheDir, "speech"))
     private val loaded = arrayOfNulls<OfflineTts>(VoiceModel.entries.size)
     private val failed = BooleanArray(VoiceModel.entries.size)
 
     /** Kokoro's files are fetched separately (scripts/fetch-kokoro.sh), so a build can lack them. */
     private val hasKokoro: Boolean by lazy {
-        context.assets.list("$ASSET_ROOT/$KOKORO_DIR").orEmpty().contains(MODEL)
+        val files = context.assets.list("$ASSET_ROOT/$KOKORO_DIR").orEmpty()
+        // Both packs unpack to one folder. The other store's pack has different speakers behind the
+        // same numbers, so it counts as missing rather than speaking in the wrong voice.
+        files.contains(MODEL) && files.contains(CHINESE_LEXICON) != BuildConfig.WINDOWS_VOICES
     }
 
     /**
@@ -62,6 +70,7 @@ class SherpaTtsEngine @Inject constructor(
     }
 
     override suspend fun listVoices(): List<EngineVoice> = withContext(Dispatchers.IO) {
+        if (BuildConfig.WINDOWS_VOICES && hasKokoro && kokoroFitsDevice) return@withContext WINDOWS_VOICES
         // The Piper model carries hundreds of speakers. Surfacing all of them would be a wall of
         // numbers with no way to tell them apart, so the picker offers a curated set of named presets
         // and the rest stay reachable only by an explicit speaker id.
@@ -75,7 +84,7 @@ class SherpaTtsEngine @Inject constructor(
                 )
             }
         // Kokoro is listed without loading it: its 160 MB model should load only when it speaks.
-        val kokoro = if (hasKokoro && kokoroFitsDevice) {
+        val kokoro = if (!BuildConfig.WINDOWS_VOICES && hasKokoro && kokoroFitsDevice) {
             KOKORO_PRESETS.map { EngineVoice(id = kokoroVoiceId(it.speakerId), displayName = it.displayName, locale = it.locale) }
         } else {
             emptyList()
@@ -84,7 +93,40 @@ class SherpaTtsEngine @Inject constructor(
     }
 
     override suspend fun synthesize(text: String, voiceId: String, speed: Float): File? =
-        withContext(Dispatchers.IO) { generate(text, voiceId, speed, liveOutputDir) }
+        withContext(Dispatchers.IO) {
+            val route = route(text, voiceId)
+            val key = "$MODEL_VERSION|$route|$speed|$text"
+            turns.take(
+                key = key,
+                kept = {
+                    val copy = File(liveOutputDir, "audio-${System.nanoTime()}.wav")
+                    copy.takeIf { cache.copyTo(key, it) }
+                },
+                make = {
+                    val file = generate(text, voiceId, speed, liveOutputDir)
+                    if (file != null) cache.save(key, file)
+                    if (isActive) file else null.also { file?.delete() }
+                }
+            )
+        }
+
+    override suspend fun prepare(voiceId: String, load: Boolean) = withContext(Dispatchers.IO) {
+        if (load) {
+            ensureInitialized(route(ENGLISH_SAMPLE, voiceId).model)
+        } else {
+            runCatching { unpack() }
+        }
+        Unit
+    }
+
+    override suspend fun forgetSpeech() = withContext(Dispatchers.IO) { cache.clear() }
+
+    @Synchronized
+    private fun unpack() {
+        // Audio from a run that was killed is never played, only takes space.
+        if (loaded.all { it == null }) liveOutputDir.deleteRecursively()
+        extractBaseIfNeeded()
+    }
 
     private fun generate(text: String, voiceId: String, speed: Float, outputDir: File): File? {
         if (text.isBlank()) return null
@@ -127,7 +169,7 @@ class SherpaTtsEngine @Inject constructor(
                         tokens = File(runtimeDir, TOKENS).absolutePath,
                         dataDir = File(runtimeDir, ESPEAK_DATA).absolutePath
                     ),
-                    numThreads = threads(),
+                    numThreads = threads,
                     provider = "cpu"
                 )
                 VoiceModel.KOKORO -> {
@@ -139,10 +181,14 @@ class SherpaTtsEngine @Inject constructor(
                             voices = "$KOKORO_ASSETS/voices.bin",
                             tokens = "$KOKORO_ASSETS/$TOKENS",
                             dataDir = File(runtimeDir, ESPEAK_DATA).absolutePath,
-                            lexicon = listOf("lexicon-us-en.txt", "lexicon-zh.txt")
-                                .joinToString(",") { "$KOKORO_ASSETS/$it" }
+                            lexicon = if (BuildConfig.WINDOWS_VOICES) {
+                                ""
+                            } else {
+                                listOf("lexicon-us-en.txt", CHINESE_LEXICON)
+                                    .joinToString(",") { "$KOKORO_ASSETS/$it" }
+                            }
                         ),
-                        numThreads = threads(),
+                        numThreads = threads,
                         provider = "cpu"
                     )
                 }
@@ -153,7 +199,7 @@ class SherpaTtsEngine @Inject constructor(
                 config = OfflineTtsConfig(
                     model = modelConfig,
                     // Reads Chinese numbers, dates and phone numbers the way a person would.
-                    ruleFsts = if (model == VoiceModel.KOKORO) {
+                    ruleFsts = if (model == VoiceModel.KOKORO && !BuildConfig.WINDOWS_VOICES) {
                         listOf("phone-zh.fst", "date-zh.fst", "number-zh.fst")
                             .joinToString(",") { "$KOKORO_ASSETS/$it" }
                     } else {
@@ -167,7 +213,13 @@ class SherpaTtsEngine @Inject constructor(
         }.getOrNull()?.also { loaded[model.ordinal] = it }
     }
 
-    private fun threads() = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+    private val threads: Int by lazy {
+        val cores = Runtime.getRuntime().availableProcessors()
+        val speeds = (0 until cores).mapNotNull { core ->
+            runCatching { File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq").readText().trim().toInt() }.getOrNull()
+        }
+        voiceThreads(cores, speeds).also { Log.i(TAG, "The voice uses $it of $cores cores, $speeds") }
+    }
 
     /**
      * Copies the Piper model and the shared espeak data out of assets on first run. Guarded by a
@@ -210,10 +262,12 @@ class SherpaTtsEngine @Inject constructor(
         private const val KOKORO_DIR = "kokoro"
         private const val KOKORO_ASSETS = "$ASSET_ROOT/$KOKORO_DIR"
         private const val MODEL = "model.onnx"
+        private const val CHINESE_LEXICON = "lexicon-zh.txt"
         private const val TOKENS = "tokens.txt"
         private const val ESPEAK_DATA = "espeak-ng-data"
         private const val MARKER = ".model-version"
         private const val TAG = "SherpaTtsEngine"
+        private const val ENGLISH_SAMPLE = "Hello"
         private const val WAV_HEADER_BYTES = 44L
         private const val MIN_SPEED = 0.5f
         private const val MAX_SPEED = 2f
@@ -228,6 +282,9 @@ class SherpaTtsEngine @Inject constructor(
         const val VOICE_ID_PREFIX = "sherpa:"
         private const val KOKORO_PREFIX = "${VOICE_ID_PREFIX}kokoro:"
 
+        /** A prefix of its own: speaker 1 here is Bella, and in the other pack it is Sol. */
+        private const val WINDOWS_PREFIX = "${VOICE_ID_PREFIX}kokoro-en:"
+
         /**
          * Voice ids carry the speaker id so a selection survives a model upgrade that renames presets.
          * The prefix is also what retires a voice id persisted by the previous engine: an id that
@@ -238,7 +295,10 @@ class SherpaTtsEngine @Inject constructor(
 
         fun kokoroVoiceId(speakerId: Int): String = "$KOKORO_PREFIX$speakerId"
 
-        val DEFAULT_VOICE: String = voiceId(DEFAULT_SPEAKER_ID)
+        fun windowsVoiceId(speakerId: Int): String = "$WINDOWS_PREFIX$speakerId"
+
+        val DEFAULT_VOICE: String =
+            if (BuildConfig.WINDOWS_VOICES) windowsVoiceId(0) else voiceId(DEFAULT_SPEAKER_ID)
 
         /**
          * Picks the model and speaker for one sentence. The text's language decides first, because
@@ -246,11 +306,17 @@ class SherpaTtsEngine @Inject constructor(
          * chosen voice is honoured whenever it fits that language. Choosing any Kokoro voice keeps
          * English on Kokoro too, so the higher-quality choice carries across a mixed book.
          */
-        internal fun route(text: String, voiceId: String): Route {
+        internal fun route(
+            text: String,
+            voiceId: String,
+            englishOnly: Boolean = BuildConfig.WINDOWS_VOICES
+        ): Route {
             val kokoroSpeaker = voiceId.takeIf { it.startsWith(KOKORO_PREFIX) }
                 ?.substringAfterLast(':')?.toIntOrNull()
             return when {
-                text.any(::isHan) -> Route(
+                voiceId.startsWith(WINDOWS_PREFIX) ->
+                    Route(VoiceModel.KOKORO, voiceId.substringAfterLast(':').toIntOrNull() ?: 0)
+                text.any(::isHan) && !englishOnly -> Route(
                     VoiceModel.KOKORO,
                     kokoroSpeaker?.takeIf { it >= FIRST_CHINESE_SPEAKER } ?: DEFAULT_CHINESE_SPEAKER
                 )
@@ -263,8 +329,25 @@ class SherpaTtsEngine @Inject constructor(
         }
 
         /** The voice that actually speaks [text], which differs from the chosen one for Chinese text. */
-        fun spokenVoiceId(text: String, voiceId: String): String = route(text, voiceId).let {
-            if (it.model == VoiceModel.KOKORO) kokoroVoiceId(it.speakerId) else voiceId(it.speakerId)
+        fun spokenVoiceId(
+            text: String,
+            voiceId: String,
+            englishOnly: Boolean = BuildConfig.WINDOWS_VOICES
+        ): String = when {
+            voiceId.startsWith(WINDOWS_PREFIX) -> voiceId
+            else -> route(text, voiceId, englishOnly).let {
+                if (it.model == VoiceModel.KOKORO) kokoroVoiceId(it.speakerId) else voiceId(it.speakerId)
+            }
+        }
+
+        /**
+         * One thread for each of the phone's quick cores, up to four. Work is shared out evenly, so a single thread
+         * that lands on a slow core keeps all the others waiting. [speeds] is empty where the phone doesn't say.
+         */
+        internal fun voiceThreads(cores: Int, speeds: List<Int>): Int {
+            val slowest = speeds.minOrNull()
+            val quick = if (speeds.size == cores && slowest != null) speeds.count { it > slowest * 1.1 } else 0
+            return (if (quick >= 2) quick else cores).coerceIn(1, 4)
         }
 
         /**
@@ -300,6 +383,32 @@ class SherpaTtsEngine @Inject constructor(
             NarratorPreset(696, "Greta"),
             NarratorPreset(830, "Hugo")
         )
+
+        private fun windowsVoice(speakerId: Int, name: String, locale: String, gender: String, pro: Boolean = true) =
+            EngineVoice(windowsVoiceId(speakerId), name, locale, gender, requiresPro = pro)
+
+        /** Names, order and free set as in the Windows app's VoiceCatalog; ids are Kokoro v0.19 speakers. */
+        internal val WINDOWS_VOICES = listOf(
+            windowsVoice(0, "Classic", "en-US", "Female", pro = false),
+            windowsVoice(1, "Bella", "en-US", "Female"),
+            windowsVoice(2, "Nicole", "en-US", "Female"),
+            windowsVoice(3, "Sarah", "en-US", "Female"),
+            windowsVoice(4, "Sky", "en-US", "Female"),
+            windowsVoice(5, "Adam", "en-US", "Male", pro = false),
+            windowsVoice(6, "Michael", "en-US", "Male"),
+            windowsVoice(7, "Emma", "en-GB", "Female", pro = false),
+            windowsVoice(8, "Isabella", "en-GB", "Female"),
+            windowsVoice(9, "George", "en-GB", "Male"),
+            windowsVoice(10, "Lewis", "en-GB", "Male")
+        )
+
+        /** What to show before [listVoices] has looked at the phone. */
+        internal val STARTING_VOICES: List<EngineVoice> =
+            if (BuildConfig.WINDOWS_VOICES) {
+                WINDOWS_VOICES
+            } else {
+                NARRATOR_PRESETS.map { EngineVoice(voiceId(it.speakerId), it.displayName, "en-US") }
+            }
 
         internal data class KokoroPreset(val speakerId: Int, val displayName: String, val locale: String)
 

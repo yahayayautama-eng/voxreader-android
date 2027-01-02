@@ -49,11 +49,14 @@ class LibraryBackupManager @Inject constructor(
         runCatching {
             val payload = LibraryBackupPayload(
                 exportedAt = System.currentTimeMillis(),
+                // One book with a nameless chapter must not leave somebody without any backup at all.
                 books = database.bookDao().getAllBookEntities().map {
-                    it.copy(sourceFilePath = null, coverImagePath = null)
+                    it.copy(sourceFilePath = null, coverImagePath = null, title = it.title.take(MAX_TITLE_CHARS).ifBlank { "Untitled" })
                 },
-                sections = database.bookDao().getAllSectionEntities(),
-                chunks = database.bookDao().getAllTextChunkEntities(),
+                sections = database.bookDao().getAllSectionEntities().map {
+                    it.copy(title = it.title.ifBlank { "Chapter ${it.chapterNumber}" })
+                },
+                chunks = database.bookDao().getAllTextChunkEntities().filter { it.text.isNotBlank() },
                 progress = database.bookDao().getAllReadingProgressEntities(),
                 bookmarks = database.bookmarkDao().getAllBookmarksNow(),
                 highlights = database.highlightDao().getAllHighlightsNow(),
@@ -110,21 +113,37 @@ class LibraryBackupManager @Inject constructor(
                     totalChapters = payload.sections.count { it.bookId == book.id }
                 )
             }
-            database.withTransaction {
-                database.bookDao().insertBooks(normalizedBooks)
-                database.bookDao().insertSections(payload.sections)
-                database.bookDao().insertTextChunks(payload.chunks)
-                database.bookDao().insertReadingProgress(payload.progress)
-                database.bookmarkDao().insertBookmarks(payload.bookmarks)
-                database.highlightDao().insertHighlights(payload.highlights)
-                database.listeningDao().insertListeningDays(payload.listeningDays)
-            }
+            database.withTransaction { merge(payload, normalizedBooks) }
             BackupResult.Success(
                 context.resources.getQuantityString(R.plurals.backup_restored, payload.books.size, payload.books.size)
             )
         }.getOrElse {
             BackupResult.Error((it as? BackupException)?.message ?: context.getString(R.string.backup_error_restore))
         }
+    }
+
+    /**
+     * Adds what the phone doesn't have. A book already here keeps its text, cover and source file, and the
+     * later of the two reading places; listening time is never lowered. Restoring used to put the backup in
+     * place of all of these, so an old backup threw away everything read since.
+     */
+    private suspend fun merge(payload: LibraryBackupPayload, books: List<BookEntity>) {
+        val present = database.bookDao().getAllBookEntities().mapTo(mutableSetOf()) { it.id }
+        val places = database.bookDao().getAllReadingProgressEntities().associateBy { it.bookId }
+        val listened = database.listeningDao().getAllListeningDaysNow().associate { (it.date to it.bookId) to it.seconds }
+        val sections = payload.sections.filter { it.bookId !in present }
+        val sectionIds = sections.mapTo(mutableSetOf()) { it.id }
+        database.bookDao().insertBooks(books.filter { it.id !in present })
+        database.bookDao().insertSections(sections)
+        database.bookDao().insertTextChunks(payload.chunks.filter { it.sectionId in sectionIds })
+        database.bookDao().insertReadingProgress(
+            payload.progress.filter { saved -> places[saved.bookId].let { it == null || saved.lastUpdatedAt > it.lastUpdatedAt } }
+        )
+        database.bookmarkDao().insertBookmarks(payload.bookmarks)
+        database.highlightDao().insertHighlights(payload.highlights)
+        database.listeningDao().insertListeningDays(
+            payload.listeningDays.filter { it.seconds > (listened[it.date to it.bookId] ?: 0) }
+        )
     }
 
     internal fun validate(payload: LibraryBackupPayload) {

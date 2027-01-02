@@ -19,11 +19,12 @@ class PdfOutlineSectionsTest {
             )
         )
 
-        assertEquals(listOf("Chapter One", "Chapter Two", "Chapter Three"), sections?.map { it.title })
+        assertEquals(listOf("Opening", "Chapter One", "Chapter Two", "Chapter Three"), sections?.map { it.title })
+        assertEquals("cover", sections?.get(0)?.content)
         // Blank page 3 is dropped from the body but still counted when locating the next boundary.
-        assertEquals("one a\n\none b", sections?.get(0)?.content)
-        assertEquals("two a", sections?.get(1)?.content)
-        assertEquals("three a", sections?.get(2)?.content)
+        assertEquals("one a\n\none b", sections?.get(1)?.content)
+        assertEquals("two a", sections?.get(2)?.content)
+        assertEquals("three a", sections?.get(3)?.content)
     }
 
     @Test

@@ -29,18 +29,26 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     ndk {
-      abiFilters += "arm64-v8a"
+      // x86_64 for the emulated phone in CI, and in the store bundle for Intel Chromebooks: they would have to
+      // translate ARM code, and the voice engine stops there. A phone downloads only its own form.
+      val forStore = gradle.startParameter.taskNames.any { "bundle" in it.lowercase() }
+      abiFilters += (project.findProperty("testAbi") as String?)?.let(::listOf)
+        ?: if (forStore) listOf("arm64-v8a", "x86_64") else listOf("arm64-v8a")
     }
   }
 
   flavorDimensions += "store"
   productFlavors {
-    // Google Play: the voices arrive through the install-time asset pack.
+    // Google Play: the voices arrive through the install-time asset pack. The online voice stays
+    // off, so no book text leaves the phone.
     create("google") {
       dimension = "store"
-      buildConfigField("boolean", "ONLINE_VOICES", "true")
+      buildConfigField("boolean", "ONLINE_VOICES", "false")
       buildConfigField("boolean", "REQUIRE_PRIVACY_CONSENT", "false")
-      buildConfigField("int", "DAILY_LISTEN_LIMIT_SECONDS", "0")
+      // The Windows app's eleven English voices (scripts/fetch-kokoro.sh en). No Chinese reading.
+      buildConfigField("boolean", "WINDOWS_VOICES", "true")
+      // Free tier: 1 hour of listening per local calendar day; the Pro unlock removes it.
+      buildConfigField("int", "DAILY_LISTEN_LIMIT_SECONDS", "3600")
     }
     // AppGallery and the Chinese Android stores install plain APKs, which never contain asset
     // packs, so the voices are packed into the APK itself (see sourceSets). Ship this flavor with
@@ -50,6 +58,7 @@ android {
       dimension = "store"
       buildConfigField("boolean", "ONLINE_VOICES", "false")
       buildConfigField("boolean", "REQUIRE_PRIVACY_CONSENT", "true")
+      buildConfigField("boolean", "WINDOWS_VOICES", "false")
       // Free tier: 1 hour of listening per local calendar day; the Pro unlock (HMS IAP) removes it.
       // 0 means no limit.
       buildConfigField("int", "DAILY_LISTEN_LIMIT_SECONDS", "3600")
@@ -73,7 +82,7 @@ android {
   buildTypes {
     debug {
       applicationIdSuffix = ".debug"
-      versionNameSuffix = "-debug"
+      versionNameSuffix = "-test" + System.getenv("GITHUB_RUN_NUMBER").orEmpty()
     }
     release {
       isCrunchPngs = false
@@ -133,6 +142,7 @@ ksp {
 
 dependencies {
   "huaweiImplementation"(libs.hms.iap)
+  "googleImplementation"(libs.play.billing)
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.compose.material.icons.core)
@@ -162,8 +172,8 @@ dependencies {
   // Bundled Chinese model (also reads Latin), used when the device language is Chinese.
   implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
   // sherpa-onnx publishes no Maven coordinate; the official artifact is the release-page AAR.
-  // The static-link build bundles ONNX Runtime, so this is the only native library needed.
-  implementation(files("libs/sherpa-onnx-static-link-onnxruntime-1.13.5.aar"))
+  // This one is packed by scripts/build-voice-engine.sh, with an ONNX Runtime that is quick on phones.
+  implementation(files("libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar"))
   // WebSocket client for the Edge TTS online voice engine.
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
   "ksp"(libs.hilt.compiler)

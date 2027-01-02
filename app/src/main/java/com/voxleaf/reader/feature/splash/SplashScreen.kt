@@ -1,5 +1,7 @@
 package com.voxleaf.reader.feature.splash
 
+import com.voxleaf.reader.ui.theme.ReaderSerif
+import com.voxleaf.reader.core.ui.components.VoxIcons
 import com.voxleaf.reader.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Animatable
@@ -11,8 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,7 +52,7 @@ fun SplashScreen(
             modifier = Modifier.scale(scale.value)
         ) {
             Icon(
-                imageVector = Icons.Outlined.AutoStories,
+                imageVector = VoxIcons.Book,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(72.dp)
@@ -60,15 +60,16 @@ fun SplashScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontFamily = ReaderSerif,
+                    fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onBackground
                 )
             )
             Text(
                 text = stringResource(R.string.sp_tagline),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             )
         }

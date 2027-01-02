@@ -23,7 +23,7 @@ sealed interface LibraryUiState {
     data class Success(
         val recentBooks: List<Book> = emptyList(),
         val allBooks: List<Book> = emptyList(),
-        val isGridView: Boolean = true,
+        val isGridView: Boolean = false,
         val filters: List<LibraryFilter> = LibraryFilter.entries,
         val metadataCategories: List<String> = emptyList(),
         val selectedFilter: LibraryFilter = LibraryFilter.ALL,

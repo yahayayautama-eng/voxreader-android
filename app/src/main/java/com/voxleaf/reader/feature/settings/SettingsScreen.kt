@@ -1,12 +1,13 @@
 package com.voxleaf.reader.feature.settings
 
-import com.voxleaf.reader.billing.ProStore
-import com.voxleaf.reader.billing.rememberProPurchase
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.flow.first
-import androidx.compose.foundation.background
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,44 +15,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.widget.Toast
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material.icons.outlined.SaveAlt
-import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -62,53 +40,73 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import com.voxleaf.reader.BuildConfig
 import com.voxleaf.reader.R
+import com.voxleaf.reader.billing.ProStore
+import com.voxleaf.reader.core.ui.components.Button
+import com.voxleaf.reader.core.ui.components.ChoiceButton
+import com.voxleaf.reader.core.ui.components.OutlinedButton
+import com.voxleaf.reader.core.ui.components.PaperCard
+import com.voxleaf.reader.core.ui.components.VoxIcons
 import com.voxleaf.reader.data.local.datastore.AppSettingsManager
 import com.voxleaf.reader.data.repository.BackupResult
 import com.voxleaf.reader.data.repository.LibraryBackupManager
 import com.voxleaf.reader.data.repository.LibraryStorageSummary
-import com.voxleaf.reader.ui.theme.Carbon
-import com.voxleaf.reader.ui.theme.PaleGreen
-import com.voxleaf.reader.ui.theme.BrandItalic
+import com.voxleaf.reader.domain.repository.BookRepository
+import com.voxleaf.reader.feature.reader.speedLabel
+import com.voxleaf.reader.feature.stats.ListeningTotals
+import com.voxleaf.reader.feature.stats.formatDuration
+import com.voxleaf.reader.feature.stats.listeningTotals
+import com.voxleaf.reader.tts.TtsManager
+import com.voxleaf.reader.tts.TtsState
+import com.voxleaf.reader.ui.theme.ControlShape
 import com.voxleaf.reader.ui.theme.ReaderSerif
 import com.voxleaf.reader.ui.theme.UiSans
 import com.voxleaf.reader.ui.theme.UtilityMono
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import javax.inject.Inject
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settings: AppSettingsManager,
     private val backupManager: LibraryBackupManager,
-    val proStore: ProStore
+    private val ttsManager: TtsManager,
+    bookRepository: BookRepository,
+    proStore: ProStore
 ) : ViewModel() {
+
+    val isPro: Flow<Boolean> = proStore.isPro
+    val playback: StateFlow<TtsState> = ttsManager.state
+
+    val listening: StateFlow<ListeningTotals> = bookRepository.getListeningDays()
+        .map { listeningTotals(it, LocalDate.now()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ListeningTotals())
+
+    fun setSpeechRate(rate: Float) = ttsManager.setSpeechRate(rate)
+
+    fun setSleepTimer(minutes: Int?) = ttsManager.setSleepTimer(minutes)
 
     val autoPlay: StateFlow<Boolean> = settings.autoPlayFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -118,9 +116,6 @@ class SettingsViewModel @Inject constructor(
 
     val appTheme: StateFlow<String> = settings.themeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "SYSTEM")
-
-    val readerTheme: StateFlow<String> = settings.readerThemeFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "NIGHT")
 
     val readerFontFamily: StateFlow<String> = settings.readerFontFamilyFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "SERIF")
@@ -147,8 +142,6 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setHighlightSentences(enabled) }
 
     fun setAppTheme(theme: String) = viewModelScope.launch { settings.setTheme(theme) }
-
-    fun setReaderTheme(theme: String) = viewModelScope.launch { settings.setReaderTheme(theme) }
 
     fun setReaderFontFamily(family: String) = viewModelScope.launch { settings.setReaderFontFamily(family) }
 
@@ -183,20 +176,24 @@ fun SettingsScreen(
     onNavigateToVoiceSelection: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onNavigateToStats: () -> Unit = {},
+    onNavigateToPro: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val autoPlay by viewModel.autoPlay.collectAsStateWithLifecycle()
     val highlightSentences by viewModel.highlightSentences.collectAsStateWithLifecycle()
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
-    val readerTheme by viewModel.readerTheme.collectAsStateWithLifecycle()
     val readerFontFamily by viewModel.readerFontFamily.collectAsStateWithLifecycle()
     val readerFontSize by viewModel.readerFontSize.collectAsStateWithLifecycle()
     val readerLineSpacing by viewModel.readerLineSpacing.collectAsStateWithLifecycle()
     val hideContentInRecents by viewModel.hideContentInRecents.collectAsStateWithLifecycle()
     val backupMessage by viewModel.backupMessage.collectAsStateWithLifecycle()
     val storageSummary by viewModel.storageSummary.collectAsStateWithLifecycle()
+    val playback by viewModel.playback.collectAsStateWithLifecycle()
+    val listening by viewModel.listening.collectAsStateWithLifecycle()
+    val isPro by viewModel.isPro.collectAsStateWithLifecycle(initialValue = true)
     val backupFilename = stringResource(R.string.settings_backup_filename)
-    var pendingRestore by remember { mutableStateOf<android.net.Uri?>(null) }
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    val context = LocalContext.current
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> uri?.let(viewModel::exportBackup) }
@@ -204,429 +201,288 @@ fun SettingsScreen(
         pendingRestore = uri
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    SettingsScreenContent(
+        state = SettingsUiState(
+            hasPlan = BuildConfig.DAILY_LISTEN_LIMIT_SECONDS > 0,
+            isPro = isPro,
+            voiceName = playback.availableVoices.firstOrNull { it.id == playback.selectedVoicePath }?.displayName,
+            speechRate = playback.speechRate,
+            sleepTimerMinutes = playback.sleepTimerMinutes,
+            autoPlay = autoPlay,
+            highlightSentences = highlightSentences,
+            appTheme = appTheme,
+            fontFamily = readerFontFamily,
+            fontSize = readerFontSize,
+            lineSpacing = readerLineSpacing,
+            hideContentInRecents = hideContentInRecents,
+            listening = listening,
+            storage = storageSummary,
+            backupMessage = backupMessage
+        ),
+        actions = SettingsActions(
+            onPro = onNavigateToPro,
+            onVoice = onNavigateToVoiceSelection,
+            onStats = onNavigateToStats,
+            onAbout = onNavigateToAbout,
+            onFeedback = { sendFeedback(context) },
+            onSpeechRate = viewModel::setSpeechRate,
+            onSleepTimer = viewModel::setSleepTimer,
+            onAutoPlay = { viewModel.setAutoPlay(it) },
+            onHighlight = { viewModel.setHighlightSentences(it) },
+            onAppTheme = { viewModel.setAppTheme(it) },
+            onFontFamily = { viewModel.setReaderFontFamily(it) },
+            onFontSize = { viewModel.setReaderFontSize(it) },
+            onLineSpacing = { viewModel.setReaderLineSpacing(it) },
+            onHideInRecents = { viewModel.setHideContentInRecents(it) },
+            onBackUp = { exportLauncher.launch(backupFilename) },
+            onRestore = { restoreLauncher.launch(BACKUP_TYPES) }
+        )
+    )
+
+    pendingRestore?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text(stringResource(R.string.settings_restore_title)) },
+            text = { Text(stringResource(R.string.settings_restore_message)) },
+            confirmButton = {
+                Button(onClick = {
+                    pendingRestore = null
+                    viewModel.restoreBackup(uri)
+                }) { Text(stringResource(R.string.settings_restore_confirm)) }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingRestore = null }) {
+                    Text(stringResource(R.string.settings_backup_cancel))
+                }
+            }
+        )
+    }
+}
+
+internal data class SettingsUiState(
+    val hasPlan: Boolean = false,
+    val isPro: Boolean = false,
+    val voiceName: String? = null,
+    val speechRate: Float = 1f,
+    val sleepTimerMinutes: Int? = null,
+    val autoPlay: Boolean = false,
+    val highlightSentences: Boolean = true,
+    val appTheme: String = "SYSTEM",
+    val fontFamily: String = "SERIF",
+    val fontSize: Int = 18,
+    val lineSpacing: Float = 1.75f,
+    val hideContentInRecents: Boolean = false,
+    val listening: ListeningTotals = ListeningTotals(),
+    val storage: LibraryStorageSummary = LibraryStorageSummary(0, 0),
+    val backupMessage: String? = null
+)
+
+internal data class SettingsActions(
+    val onPro: () -> Unit = {},
+    val onVoice: () -> Unit = {},
+    val onStats: () -> Unit = {},
+    val onAbout: () -> Unit = {},
+    val onFeedback: () -> Unit = {},
+    val onSpeechRate: (Float) -> Unit = {},
+    val onSleepTimer: (Int?) -> Unit = {},
+    val onAutoPlay: (Boolean) -> Unit = {},
+    val onHighlight: (Boolean) -> Unit = {},
+    val onAppTheme: (String) -> Unit = {},
+    val onFontFamily: (String) -> Unit = {},
+    val onFontSize: (Int) -> Unit = {},
+    val onLineSpacing: (Float) -> Unit = {},
+    val onHideInRecents: (Boolean) -> Unit = {},
+    val onBackUp: () -> Unit = {},
+    val onRestore: () -> Unit = {}
+)
+
+@Composable
+internal fun SettingsScreenContent(state: SettingsUiState, actions: SettingsActions) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
-                .align(Alignment.TopCenter)
                 .widthIn(max = 720.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 24.dp)
         ) {
             Text(
-                text = stringResource(R.string.title_settings),
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = BrandItalic,
-                    fontStyle = FontStyle.Italic,
-                    fontWeight = FontWeight.SemiBold
-                ),
+                stringResource(R.string.title_settings),
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // The privacy promise is the product; Settings is where a sceptical user comes to check it.
-            PrivacyCard()
-            Spacer(modifier = Modifier.height(26.dp))
-
-            SectionLabel(stringResource(R.string.st_appearance))
-            SettingsGroup {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = stringResource(R.string.st_app_theme),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stringResource(R.string.st_theme_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        listOf("LIGHT" to stringResource(R.string.reader_theme_light), "DARK" to stringResource(R.string.reader_theme_dark), "SYSTEM" to stringResource(R.string.st_system)).forEach { (value, label) ->
-                            val selected = appTheme.equals(value, ignoreCase = true)
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primaryContainer
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
-                                    .border(
-                                        width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.outline,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .selectable(
-                                        selected = selected,
-                                        role = Role.RadioButton,
-                                        onClick = { viewModel.setAppTheme(value) }
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                    else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(26.dp))
-
-            SectionLabel(stringResource(R.string.st_reader_appearance))
-            SettingsGroup {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.st_color_theme),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    val themeList = listOf(
-                        "OLED" to (Color(0xFF000000) to Color(0xFFF1F5F9)),
-                        "NIGHT" to (Color(0xFF121316) to Color(0xFFA0AEC0)),
-                        "SEPIA" to (Color(0xFFF4ECD8) to Color(0xFF433422)),
-                        "LIGHT" to (Color(0xFFFFFFFF) to Color(0xFF111827))
-                    )
-                    val chunked = themeList.chunked(2)
-                    chunked.forEach { row ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            row.forEach { (name, colors) ->
-                                val selected = readerTheme.equals(name, ignoreCase = true)
-                                val (bg, fg) = colors
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(bg)
-                                        .border(
-                                            width = if (selected) 2.dp else 1.dp,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.15f),
-                                            shape = RoundedCornerShape(8.dp)
-                                        )
-                                        .selectable(
-                                            selected = selected,
-                                            onClick = { viewModel.setReaderTheme(name) },
-                                            role = Role.RadioButton
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    val themeLabel = when (name.uppercase()) {
-                                        "LIGHT" -> R.string.reader_theme_light
-                                        "SEPIA" -> R.string.reader_theme_sepia
-                                        "NIGHT" -> R.string.reader_theme_night
-                                        "OLED" -> R.string.reader_theme_black
-                                        "DARK" -> R.string.reader_theme_dark
-                                        "IVORY" -> R.string.reader_theme_ivory
-                                        else -> null
-                                    }
-                                    Text(
-                                        text = themeLabel?.let { stringResource(it) }
-                                            ?: name.lowercase().replaceFirstChar { it.uppercase() },
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                        color = fg
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = stringResource(R.string.st_typography),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        listOf(
-                            "SERIF" to (R.string.reader_font_book to ReaderSerif),
-                            "SANS_SERIF" to (R.string.reader_font_clean to UiSans),
-                            "MONOSPACE" to (R.string.reader_font_mono to UtilityMono)
-                        ).forEach { (key, meta) ->
-                            val (labelRes, fam) = meta
-                            val selected = readerFontFamily.equals(key, ignoreCase = true)
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = { viewModel.setReaderFontFamily(key) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .semantics(mergeDescendants = true) {
-                                        role = Role.RadioButton
-                                        this.selected = selected
-                                    },
-                                shape = RoundedCornerShape(8.dp),
-                                border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
-                            ) {
-                                Text(
-                                    text = stringResource(labelRes),
-                                    fontFamily = fam,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.reader_appearance_preview),
-                            fontFamily = when (readerFontFamily) {
-                                "SANS_SERIF" -> UiSans
-                                "MONOSPACE" -> UtilityMono
-                                else -> ReaderSerif
-                            },
-                            fontSize = readerFontSize.sp,
-                            lineHeight = (readerFontSize * readerLineSpacing).sp,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.reader_line_spacing),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        listOf(
-                            1.4f to stringResource(R.string.st_spacing_compact),
-                            1.75f to stringResource(R.string.st_spacing_normal),
-                            2.1f to stringResource(R.string.st_spacing_relaxed)
-                        ).forEach { (spacing, label) ->
-                            val selected = kotlin.math.abs(readerLineSpacing - spacing) < 0.05f
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = { viewModel.setReaderLineSpacing(spacing) },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp),
-                                border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = stringResource(R.string.st_default_font_size, readerFontSize),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        androidx.compose.material3.IconButton(onClick = { viewModel.setReaderFontSize((readerFontSize - 1).coerceAtLeast(12)) }) {
-                            Icon(androidx.compose.material.icons.Icons.Outlined.TextFields, contentDescription = stringResource(R.string.reader_decrease_text_size))
-                        }
-                        androidx.compose.material3.Slider(
-                            value = readerFontSize.toFloat(),
-                            onValueChange = { viewModel.setReaderFontSize(it.toInt()) },
-                            valueRange = 12f..36f,
-                            modifier = Modifier.weight(1f)
-                        )
-                        androidx.compose.material3.IconButton(onClick = { viewModel.setReaderFontSize((readerFontSize + 1).coerceAtMost(36)) }) {
-                            Icon(androidx.compose.material.icons.Icons.Outlined.TextFields, contentDescription = stringResource(R.string.reader_increase_text_size), modifier = Modifier.size(28.dp))
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(26.dp))
-            SectionLabel(stringResource(R.string.reader_voice))
-            SettingsGroup {
-                SettingsClickableItem(
-                    title = stringResource(R.string.reader_voice_speed),
-                    subtitle = if (BuildConfig.ONLINE_VOICES) {
-                        stringResource(R.string.st_voice_subtitle_online)
-                    } else {
-                        stringResource(R.string.st_voice_subtitle_offline)
-                    },
-                    icon = Icons.Outlined.RecordVoiceOver,
-                    iconColor = MaterialTheme.colorScheme.primary,
-                    onClick = onNavigateToVoiceSelection,
-                    testTag = "settings_voice_item"
+            if (state.hasPlan) PlanCard(state.isPro, actions.onPro)
+            SettingsCard(stringResource(R.string.settings_playback)) {
+                Quiet(stringResource(R.string.reader_sleep_timer))
+                Picker(
+                    current = state.sleepTimerMinutes,
+                    choices = listOf(null, 5, 10, 15, 30, 60),
+                    label = { it?.let { m -> stringResource(R.string.rd_minutes, m) } ?: stringResource(R.string.settings_off) },
+                    onSelect = actions.onSleepTimer,
+                    modifier = Modifier.testTag("settings_sleep_timer")
+                )
+                Quiet(stringResource(R.string.settings_default_speed, speedLabel(state.speechRate)))
+                val speedName = stringResource(R.string.player_speed, speedLabel(state.speechRate))
+                Slider(
+                    value = state.speechRate,
+                    onValueChange = { actions.onSpeechRate((it * 20).roundToInt() / 20f) },
+                    valueRange = 0.5f..2f,
+                    modifier = Modifier.semantics { contentDescription = speedName }
+                )
+                LinkRow(
+                    stringResource(R.string.reader_voice),
+                    state.voiceName,
+                    actions.onVoice,
+                    "settings_voice_item"
+                )
+                SwitchRow(
+                    stringResource(R.string.st_autoplay_title), state.autoPlay, actions.onAutoPlay,
+                    "settings_autoplay_switch"
                 )
             }
-
-            Spacer(modifier = Modifier.height(26.dp))
-            SectionLabel(stringResource(R.string.st_reading))
-            SettingsGroup {
-                SettingsSwitchItem(
-                    title = stringResource(R.string.st_autoplay_title),
-                    subtitle = stringResource(R.string.st_autoplay_subtitle),
-                    checked = autoPlay,
-                    onCheckedChange = viewModel::setAutoPlay,
-                    testTag = "settings_autoplay_switch"
+            SettingsCard(stringResource(R.string.st_reading)) {
+                Quiet(stringResource(R.string.settings_text_size, state.fontSize))
+                val sizeName = stringResource(R.string.settings_text_size, state.fontSize)
+                Slider(
+                    value = state.fontSize.toFloat(),
+                    onValueChange = { actions.onFontSize(it.roundToInt()) },
+                    valueRange = 12f..36f,
+                    modifier = Modifier.semantics { contentDescription = sizeName }
                 )
-                GroupDivider()
-                SettingsSwitchItem(
-                    title = stringResource(R.string.settings_privacy_recents),
-                    subtitle = stringResource(R.string.settings_privacy_recents_summary),
-                    checked = hideContentInRecents,
-                    onCheckedChange = viewModel::setHideContentInRecents,
-                    testTag = "settings_hide_recents_switch"
-                )
-                GroupDivider()
-                SettingsSwitchItem(
-                    title = stringResource(R.string.st_highlight_title),
-                    subtitle = stringResource(R.string.st_highlight_subtitle),
-                    checked = highlightSentences,
-                    onCheckedChange = viewModel::setHighlightSentences,
-                    testTag = "settings_highlight_switch"
-                )
-                GroupDivider()
-                SettingsClickableItem(
-                    title = stringResource(R.string.st_stats_title),
-                    subtitle = stringResource(R.string.st_stats_subtitle),
-                    icon = Icons.Outlined.Insights,
-                    iconColor = Color(0xFF10B981),
-                    onClick = onNavigateToStats,
-                    testTag = "settings_stats_item"
-                )
-            }
-
-            Spacer(modifier = Modifier.height(26.dp))
-            SectionLabel(stringResource(R.string.settings_data))
-            SettingsGroup {
-                SettingsClickableItem(
-                    title = stringResource(R.string.settings_export_backup),
-                    subtitle = stringResource(R.string.settings_export_backup_summary),
-                    icon = Icons.Outlined.SaveAlt,
-                    onClick = { exportLauncher.launch(backupFilename) },
-                    testTag = "settings_export_backup"
-                )
-                GroupDivider()
-                SettingsClickableItem(
-                    title = stringResource(R.string.settings_restore_backup),
-                    subtitle = stringResource(R.string.settings_restore_backup_summary),
-                    icon = Icons.Outlined.Restore,
-                    onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain")) },
-                    testTag = "settings_restore_backup"
-                )
-                GroupDivider()
                 Text(
-                    text = pluralStringResource(
-                        R.plurals.settings_storage_summary,
-                        storageSummary.bookCount,
-                        storageSummary.bookCount,
-                        formatStorageBytes(storageSummary.bytes)
+                    stringResource(R.string.settings_quiet_pleasure),
+                    fontFamily = when (state.fontFamily) {
+                        "SANS_SERIF" -> UiSans
+                        "MONOSPACE" -> UtilityMono
+                        else -> ReaderSerif
+                    },
+                    fontSize = state.fontSize.sp,
+                    lineHeight = (state.fontSize * state.lineSpacing).sp
+                )
+                Quiet(stringResource(R.string.reader_font))
+                Choices(
+                    listOf(
+                        "SERIF" to stringResource(R.string.reader_font_book),
+                        "SANS_SERIF" to stringResource(R.string.reader_font_clean),
+                        "MONOSPACE" to stringResource(R.string.reader_font_mono)
                     ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp)
+                    selected = { it.equals(state.fontFamily, ignoreCase = true) },
+                    onSelect = actions.onFontFamily
                 )
-                backupMessage?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(26.dp))
-            SectionLabel(stringResource(R.string.title_about))
-            SettingsGroup {
-                SettingsClickableItem(
-                    title = stringResource(R.string.st_about_app),
-                    subtitle = stringResource(R.string.st_version_licences, BuildConfig.VERSION_NAME),
-                    icon = Icons.Outlined.Info,
-                    iconColor = MaterialTheme.colorScheme.primary,
-                    onClick = onNavigateToAbout,
-                    testTag = "settings_about_item"
+                Quiet(stringResource(R.string.reader_line_spacing))
+                Choices(
+                    listOf(
+                        1.4f to stringResource(R.string.st_spacing_compact),
+                        1.75f to stringResource(R.string.st_spacing_normal),
+                        2.1f to stringResource(R.string.st_spacing_relaxed)
+                    ),
+                    selected = { kotlin.math.abs(it - state.lineSpacing) < 0.05f },
+                    onSelect = actions.onLineSpacing
                 )
-                GroupDivider()
-                val context = LocalContext.current
-                SettingsClickableItem(
-                    title = stringResource(R.string.st_feedback),
-                    subtitle = stringResource(R.string.st_feedback_subtitle),
-                    icon = Icons.Outlined.Email,
-                    iconColor = MaterialTheme.colorScheme.primary,
-                    onClick = { sendFeedback(context) },
-                    testTag = "settings_feedback_item"
-                )
-                if (BuildConfig.DAILY_LISTEN_LIMIT_SECONDS > 0) {
-                    val isPro by viewModel.proStore.isPro.collectAsStateWithLifecycle(initialValue = false)
-                    val price by viewModel.proStore.price.collectAsStateWithLifecycle()
-                    val purchasePro = rememberProPurchase(viewModel.proStore)
-                    val proScope = rememberCoroutineScope()
-                    GroupDivider()
-                    SettingsClickableItem(
-                        title = stringResource(R.string.st_pro_title),
-                        subtitle = when {
-                            isPro -> stringResource(R.string.st_pro_owned)
-                            price != null -> stringResource(R.string.st_pro_offer_price, price.orEmpty())
-                            else -> stringResource(R.string.st_pro_offer)
-                        },
-                        icon = Icons.Outlined.Star,
-                        iconColor = MaterialTheme.colorScheme.primary,
-                        onClick = { if (!isPro) purchasePro() },
-                        testTag = "settings_pro_item"
-                    )
-                    if (!isPro) {
-                        GroupDivider()
-                        SettingsClickableItem(
-                            title = stringResource(R.string.st_pro_restore),
-                            subtitle = stringResource(R.string.st_pro_restore_subtitle),
-                            icon = Icons.Outlined.Refresh,
-                            iconColor = MaterialTheme.colorScheme.primary,
-                            onClick = {
-                                proScope.launch {
-                                    viewModel.proStore.refresh()
-                                    val restored = viewModel.proStore.isPro.first()
-                                    Toast.makeText(
-                                        context,
-                                        if (restored) R.string.st_pro_restored else R.string.st_pro_not_found,
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            testTag = "settings_pro_restore_item"
+                Quiet(stringResource(R.string.st_app_theme))
+                Picker(
+                    current = state.appTheme.uppercase(),
+                    choices = listOf("LIGHT", "DARK", "SYSTEM"),
+                    label = {
+                        stringResource(
+                            when (it) {
+                                "LIGHT" -> R.string.reader_theme_light
+                                "DARK" -> R.string.reader_theme_dark
+                                else -> R.string.st_system
+                            }
                         )
+                    },
+                    onSelect = actions.onAppTheme,
+                    modifier = Modifier.testTag("settings_app_theme")
+                )
+                SwitchRow(
+                    stringResource(R.string.st_highlight_title), state.highlightSentences, actions.onHighlight,
+                    "settings_highlight_switch"
+                )
+                SwitchRow(
+                    stringResource(R.string.settings_privacy_recents), state.hideContentInRecents,
+                    actions.onHideInRecents, "settings_hide_recents_switch"
+                )
+            }
+            SettingsCard(stringResource(R.string.settings_your_listening)) {
+                Text(
+                    stringResource(
+                        R.string.settings_listening_today,
+                        spokenTime(state.listening.today),
+                        spokenTime(state.listening.week)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Quiet(
+                    stringResource(
+                        R.string.settings_listening_streak,
+                        state.listening.streak,
+                        spokenTime(state.listening.allTime)
+                    )
+                )
+                LinkRow(stringResource(R.string.st_stats_title), null, actions.onStats, "settings_stats_item")
+            }
+            SettingsCard(stringResource(R.string.settings_your_data)) {
+                Quiet(stringResource(R.string.settings_your_data_line))
+                Quiet(
+                    pluralStringResource(
+                        R.plurals.settings_storage_summary,
+                        state.storage.bookCount,
+                        state.storage.bookCount,
+                        formatStorageBytes(state.storage.bytes)
+                    )
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = actions.onBackUp,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("settings_export_backup")
+                    ) { Text(stringResource(R.string.settings_back_up)) }
+                    OutlinedButton(
+                        onClick = actions.onRestore,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("settings_restore_backup")
+                    ) { Text(stringResource(R.string.settings_restore_confirm)) }
+                }
+                state.backupMessage?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Quiet(
+                    stringResource(
+                        if (BuildConfig.ONLINE_VOICES) R.string.st_privacy_text_online else R.string.st_privacy_text_offline
+                    )
+                )
+            }
+            SettingsCard(stringResource(R.string.title_about)) {
+                LinkRow(
+                    stringResource(R.string.st_about_app),
+                    BuildConfig.VERSION_NAME,
+                    actions.onAbout,
+                    "settings_about_item"
+                )
+                LinkRow(stringResource(R.string.st_feedback), null, actions.onFeedback, "settings_feedback_item")
+            }
+            Quiet(stringResource(R.string.settings_footer))
+        }
+    }
+}
+
+@Composable
+private fun PlanCard(isPro: Boolean, onPro: () -> Unit) {
+    PaperCard(modifier = Modifier.fillMaxWidth().testTag("settings_pro_item")) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.settings_plan),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!isPro) {
+                    Button(onClick = onPro, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.pro_get))
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(32.dp))
-        }
-        pendingRestore?.let { uri ->
-            AlertDialog(
-                onDismissRequest = { pendingRestore = null },
-                title = { Text(stringResource(R.string.settings_restore_title)) },
-                text = { Text(stringResource(R.string.settings_restore_message)) },
-                confirmButton = {
-                    Button(onClick = {
-                        pendingRestore = null
-                        viewModel.restoreBackup(uri)
-                    }) { Text(stringResource(R.string.settings_restore_confirm)) }
-                },
-                dismissButton = {
-                    OutlinedButton(onClick = { pendingRestore = null }) {
-                        Text(stringResource(R.string.settings_backup_cancel))
-                    }
-                }
-            )
+            Quiet(stringResource(if (isPro) R.string.settings_plan_pro else R.string.settings_plan_free_hour))
         }
     }
 }
@@ -649,6 +505,9 @@ private fun sendFeedback(context: Context) {
     }
 }
 
+/** Settings reads as a sentence, so nothing yet is "0m" rather than the stats page's dash. */
+private fun spokenTime(seconds: Int): String = if (seconds <= 0) "0m" else formatDuration(seconds)
+
 private const val FEEDBACK_EMAIL = "hello@tendercrafthq.com"
 
 private fun formatStorageBytes(bytes: Long): String = when {
@@ -659,172 +518,114 @@ private fun formatStorageBytes(bytes: Long): String = when {
 }
 
 @Composable
-private fun PrivacyCard() {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-    ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Outlined.Lock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column {
-                Text(
-                    text = stringResource(R.string.st_offline_default),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (BuildConfig.ONLINE_VOICES) {
-                        stringResource(R.string.st_privacy_text_online)
-                    } else {
-                        stringResource(R.string.st_privacy_text_offline)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 19.sp
-                )
-            }
+private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    PaperCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            content()
         }
     }
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        letterSpacing = 0.08.em,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 10.dp)
-    )
-}
+private fun Quiet(text: String) = Text(
+    text,
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant
+)
 
+/** The current choice in a bordered field that opens the rest as a menu. */
 @Composable
-private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1E293B)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(content = content)
-    }
-}
-
-@Composable
-private fun GroupDivider() {
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.outlineVariant,
-        modifier = Modifier.padding(start = 56.dp)
-    )
-}
-
-@Composable
-private fun SettingsClickableItem(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    iconColor: Color = MaterialTheme.colorScheme.primary,
-    onClick: () -> Unit,
-    testTag: String
+private fun <T> Picker(
+    current: T,
+    choices: List<T>,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, ControlShape)
+                .clickable(role = Role.DropdownList) { expanded = true }
+                .padding(horizontal = 12.dp)
+        ) {
+            Text(label(current), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Icon(VoxIcons.Down, contentDescription = null, modifier = Modifier.size(22.dp))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            choices.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(label(choice)) },
+                    onClick = {
+                        expanded = false
+                        onSelect(choice)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> Choices(choices: List<Pair<T, String>>, selected: (T) -> Boolean, onSelect: (T) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        choices.forEach { (value, label) ->
+            ChoiceButton(label, selected(value), { onSelect(value) }, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun LinkRow(title: String, value: String?, onClick: () -> Unit, testTag: String) {
     Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { role = Role.Button }
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(testTag)
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(iconColor.copy(alpha = 0.15f))
-                .border(1.dp, iconColor.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(20.dp))
-        }
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        value?.let { Quiet(it) }
         Icon(
-            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            VoxIcons.Next,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
         )
     }
 }
 
 @Composable
-private fun SettingsSwitchItem(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    testTag: String
-) {
+private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, testTag: String) {
     Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            // The whole row is one accessible switch target, not a gesture-only label area.
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .semantics(mergeDescendants = true) {}
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically
+            .heightIn(min = 48.dp)
+            // The whole row is one switch, not a label beside a small target.
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .testTag(testTag)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.width(16.dp))
+        Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Carbon,
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                checkedBorderColor = MaterialTheme.colorScheme.primary,
-                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                uncheckedBorderColor = MaterialTheme.colorScheme.outline
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+                uncheckedThumbColor = MaterialTheme.colorScheme.outline
             )
         )
     }
 }
+
+// Older phones and some cloud drives do not know a .json file by its type, and the picker then greys it out.
+private val BACKUP_TYPES = arrayOf("application/json", "text/plain", "application/octet-stream")

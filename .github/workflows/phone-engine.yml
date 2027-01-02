@@ -1,0 +1,107 @@
+name: phone engine
+
+# Runs the voice engine the app ships, Android's own build of it, on a real ARM processor: inside the system files of
+# an ARM Android image, on an ARM server. Then on imitations of older phone processors, which lack newer instructions.
+on:
+  push:
+    paths: [scripts/phone-engine/**, scripts/build-voice-engine.sh, app/libs/**, .github/workflows/phone-engine.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the speaker, and take Android's system files
+        run: |
+          mkdir -p pack/new pack/old
+          curl -fsSL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.5/sherpa-onnx-v1.13.5-android.tar.bz2 | tar -xj
+          cp jniLibs/arm64-v8a/lib{onnxruntime,sherpa-onnx-c-api}.so pack/old/
+          cp pack/old/libsherpa-onnx-c-api.so pack/new/
+          python3 scripts/use-onnxruntime.py pack/new/libsherpa-onnx-c-api.so 1.32.0
+          unzip -p app/libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar jni/arm64-v8a/libonnxruntime.so > pack/new/libonnxruntime.so
+          mkdir -p include/sherpa-onnx/c-api
+          curl -fsSL --retry 5 -o include/sherpa-onnx/c-api/c-api.h https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.13.5/sherpa-onnx/c-api/c-api.h
+          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang -O2 -Iinclude scripts/phone-engine/speak.c -Lpack/old -Wl,--no-as-needed -lonnxruntime -lsherpa-onnx-c-api -Wl,-rpath,'$ORIGIN' -lm -ldl -Wl,--allow-shlib-undefined -o pack/speak
+          unzip -p app/libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar jni/arm64-v8a/libsherpa-onnx-jni.so > pack/new/libsherpa-onnx-jni.so
+          unzip -p app/libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar classes.jar > engine.jar
+          curl -fsSL --retry 8 --retry-all-errors -o kotlin.jar https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.jar
+          android=$(ls -d $ANDROID_HOME/platforms/android-3[0-9] | tail -1)/android.jar
+          mkdir -p classes; javac -source 11 -target 11 -cp engine.jar:kotlin.jar:$android -d classes scripts/phone-engine/Speak.java
+          $(ls $ANDROID_HOME/build-tools/*/d8 | tail -1) --min-api 26 --lib $android --output pack/speak.jar classes/Speak.class engine.jar kotlin.jar
+          IMG="system-images;android-28;default;arm64-v8a"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "$IMG" > /dev/null || true
+          sys=$(find $ANDROID_HOME/system-images/android-28 -name system.img); ls -la $sys; file $sys; fdisk -l $sys || true
+          mkdir -p mnt; sudo mount -o ro,loop $sys mnt || { dev=$(sudo losetup -Pf --show $sys); ls $dev*; for p in $dev*p*; do sudo mount -o ro $p mnt && [ -n "$(ls mnt | grep -w "system\|lib64")" ] && break; sudo umount mnt || true; done; }
+          ls mnt; root=mnt; [ -d mnt/system/lib64 ] && root=mnt/system
+          mkdir -p pack/root/system/bin; sudo cp -rL $root/lib64 pack/root/system/ 2>/dev/null || true
+          sudo cp -L $root/bin/linker64 pack/root/system/bin/; sudo cp -rL $root/usr pack/root/system/; sudo cp -r $root/etc pack/root/system/; sudo cp -L $root/bin/app_process64 pack/root/system/bin/
+          sudo cp -L $root/bin/dalvikvm64 pack/root/system/bin/; sudo cp -r $root/framework pack/root/system/; sudo rm -rf pack/root/system/framework/arm
+          grep -o "BOOTCLASSPATH .*" mnt/init.environ.rc | head -1 | cut -d" " -f2 > pack/boot
+          sudo chown -R $USER pack; rm -rf pack/root/system/lib64/{hw,egl}; chmod -R u+rwX pack; du -sh pack; tar -czf pack.tgz pack
+      - uses: actions/upload-artifact@v4
+        with: { name: pack, path: pack.tgz, retention-days: 3 }
+
+  arm:
+    needs: pack
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [speed, old-processors]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: pack }
+      - name: Speak
+        run: |
+          tar -xzf pack.tgz
+          curl -fsSL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2 | tar -xj
+          R=$PWD/pack/root; mkdir -p $R/{proc,sys,dev,data}; cp -r pack/new pack/old pack/speak pack/speak.jar kokoro-int8-en-v0_19 $R/data/; chmod +x $R/data/speak $R/system/bin/linker64 $R/system/bin/{dalvikvm64,app_process64}; mkdir -p $R/data/dalvik-cache/arm64
+          for d in proc sys dev; do sudo mount --bind /$d $R/$d; done
+          V=/data/kokoro-int8-en-v0_19
+          lscpu | grep -i "model name\|^CPU(s)"
+          if [ ${{ matrix.part }} = speed ]; then
+            sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system $(command -v chroot) $R /data/speak /data/new/libsherpa-onnx-jni.so
+            sudo timeout -s KILL 60 env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data BOOTCLASSPATH="$(cat pack/boot)" $(command -v chroot) $R /system/bin/dalvikvm64 -Xint -Djava.library.path=/data/new -cp /data/speak.jar Speak $V 2>&1 | tail -30
+            sudo timeout -s KILL 60 env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data CLASSPATH=/data/speak.jar BOOTCLASSPATH="$(cat pack/boot)" $(command -v chroot) $R /system/bin/app_process64 -Djava.library.path=/data/new / Speak $V 2>&1 | tail -30
+            for which in old new; do for t in 1 2 4; do echo "$which: $(sudo chroot $R /usr/bin/env true 2>/dev/null; sudo env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx $t 10 2>&1 | tail -28)"; done; done
+            sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx 4 250 2>&1 | tail -12
+          else
+            sudo apt-get -qq update && sudo apt-get -qq install -y qemu-user-static > /dev/null; qemu-aarch64-static --version | head -1
+            sudo cp $(command -v qemu-aarch64-static) $R/data/qemu
+            for cpu in cortex-a53 cortex-a76 cortex-a710; do
+              for which in new; do
+              echo "$cpu $which: $(sudo timeout 400 env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/qemu -cpu $cpu /data/speak $V $V/model.int8.onnx 4 1 2>&1 | tail -28; echo "exit ${PIPESTATUS[0]}")"
+              done
+            done
+          fi
+
+  # The same program inside the emulator, whose translator turns ARM code into the server's own.
+  translated:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pack }
+      - run: |
+          tar -xzf pack.tgz
+          curl -fsSL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2 | tar -xj
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME=$HOME/.android/avd && mkdir -p "$ANDROID_AVD_HOME"
+          SDK=$ANDROID_HOME; BIN=$SDK/cmdline-tools/latest/bin; IMG="system-images;android-34;google_apis;x86_64"
+          yes | $BIN/sdkmanager "$IMG" emulator platform-tools > /dev/null
+          echo no | $BIN/avdmanager create avd -n phone -k "$IMG" -d pixel_6 --force
+          export PATH=$SDK/platform-tools:$PATH
+          $SDK/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          cp pack/speak pack/old/; cp pack/speak pack/new/; adb push pack/old pack/new kokoro-int8-en-v0_19 /data/local/tmp/ > /dev/null; adb shell chmod 755 /data/local/tmp/old/speak /data/local/tmp/new/speak; adb shell ls /data/local/tmp/new
+          V=/data/local/tmp/kokoro-int8-en-v0_19
+          for which in old new; do echo "translated $which: $(adb shell "cd /data/local/tmp/$which; LD_LIBRARY_PATH=/data/local/tmp/$which timeout 300 ./speak $V $V/model.int8.onnx 4 1" 2>&1 | tail -28)"; done

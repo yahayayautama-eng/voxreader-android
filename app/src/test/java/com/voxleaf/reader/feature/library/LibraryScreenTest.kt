@@ -105,12 +105,21 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun `library card visibly bounds title author and progress`() {
+    fun `library row shows the author and progress on one line`() {
         setLibraryContent()
 
         composeRule.onNodeWithText("A Test Book", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("An Author · 50% read", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Another Author · Not started", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `library cover visibly bounds title author and progress`() {
+        setLibraryContent(asCovers = true)
+
+        composeRule.onNodeWithText("A Test Book", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("An Author", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("50%", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("50% read", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -154,13 +163,15 @@ class LibraryScreenTest {
     private fun setLibraryContent(
         selectedBookIds: Set<String> = emptySet(),
         showDeleteConfirmation: Boolean = false,
-        actions: MutableList<LibraryUiAction> = mutableListOf()
+        actions: MutableList<LibraryUiAction> = mutableListOf(),
+        asCovers: Boolean = false
     ) {
         composeRule.setContent {
             MyApplicationTheme {
                 LibraryScreenContent(
                     uiState = LibraryUiState.Success(
                         allBooks = books,
+                        isGridView = asCovers,
                         selectedBookIds = selectedBookIds,
                         showDeleteConfirmation = showDeleteConfirmation
                     ),

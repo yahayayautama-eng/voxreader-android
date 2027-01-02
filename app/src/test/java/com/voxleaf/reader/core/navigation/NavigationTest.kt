@@ -17,7 +17,7 @@ import com.voxleaf.reader.feature.library.LibraryUiState
 import com.voxleaf.reader.domain.repository.Book
 import com.voxleaf.reader.core.ui.getTitleForRoute
 import com.voxleaf.reader.ui.theme.MyApplicationTheme
-import com.voxleaf.reader.ui.theme.ObsidianDark
+import com.voxleaf.reader.ui.theme.NightAccentInk
 import com.voxleaf.reader.tts.TtsEngine
 import com.voxleaf.reader.tts.TtsManager
 import dagger.Lazy
@@ -159,7 +159,7 @@ class NavigationTest {
             }
         }
         composeTestRule.runOnIdle {
-            assertEquals(ObsidianDark, darkPrimaryForeground)
+            assertEquals(NightAccentInk, darkPrimaryForeground)
             assertEquals(Color.White, lightSecondaryForeground)
         }
     }

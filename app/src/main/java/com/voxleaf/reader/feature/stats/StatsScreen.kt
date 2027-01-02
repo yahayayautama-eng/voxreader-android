@@ -1,5 +1,6 @@
 package com.voxleaf.reader.feature.stats
 
+import com.voxleaf.reader.core.ui.components.PaperCard
 import com.voxleaf.reader.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -23,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -129,14 +129,12 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
 
 @Composable
 private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(14.dp),
+    PaperCard(
         modifier = modifier.testTag("stat_tile_${label.lowercase()}")
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = label.uppercase(),
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -219,9 +217,7 @@ private fun levelColor(level: Int) = when (level) {
 @Composable
 private fun BookTotalRow(entry: BookListening, totalSeconds: Int) {
     val share = if (totalSeconds > 0) entry.seconds.toFloat() / totalSeconds else 0f
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp),
+    PaperCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {

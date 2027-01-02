@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- VoxLeaf brand — kept in sync with ui/theme/Color.kt (Compose owns all real UI;
-         these only back the pre-Compose window background and adaptive icon). -->
-    <color name="brand_leaf">#FF16624A</color>
-    <color name="brand_canvas">#FFF7F7F5</color>
-    <color name="brand_carbon">#FF111312</color>
+    <!-- Kept in step with ui/theme/Color.kt. Compose owns the real UI; these back the window before
+         it draws, and the launcher icon. -->
+    <color name="window_background">#FFFAF9F6</color>
+    <color name="brand_teal">#FF216A60</color>
 </resources>

@@ -1,87 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The Windows app's open-book mark. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Left Open Book Page (Luminous White & Sky Tint) -->
     <path
-        android:pathData="M26,34 C36,30 46,33 52,41 L52,77 C45,71 36,68 26,72 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="26"
-                android:startY="34"
-                android:endX="52"
-                android:endY="77">
-                <item android:offset="0.0" android:color="#FFF8FAFC" />
-                <item android:offset="1.0" android:color="#FFE2E8F0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Right Open Book Page (Luminous White & Sky Tint) -->
-    <path
-        android:pathData="M82,34 C72,30 62,33 56,41 L56,77 C63,71 72,68 82,72 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="82"
-                android:startY="34"
-                android:endX="56"
-                android:endY="77">
-                <item android:offset="0.0" android:color="#FFF8FAFC" />
-                <item android:offset="1.0" android:color="#FFCBD5E1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Center Book Spine / Acoustic Spine -->
-    <path
-        android:pathData="M52,41 C53.3,40 54.7,40 56,41 L56,77 C54.7,76 53.3,76 52,77 Z"
-        android:fillColor="#FF94A3B8" />
-
-    <!-- Audio Waves Emerging from Book (Sky Cyan to Cobalt) -->
-    <path
-        android:pathData="M34,48 C44,40 64,40 74,48"
-        android:strokeWidth="3.2"
+        android:pathData="M54.0,39.9L50.85,36.9L33.0,33.9V69.0L50.85,72.0L54.0,74.4L57.15,72.0L75.0,69.0V33.9L57.15,36.9L54.0,39.9V71.4"
+        android:strokeColor="#FFFAF9F6"
+        android:strokeWidth="3"
         android:strokeLineCap="round"
-        android:fillColor="#00000000">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="34"
-                android:startY="44"
-                android:endX="74"
-                android:endY="48">
-                <item android:offset="0.0" android:color="#FF38BDF8" />
-                <item android:offset="1.0" android:color="#FF2563EB" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <path
-        android:pathData="M41,56 C47,50 61,50 67,56"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="41"
-                android:startY="52"
-                android:endX="67"
-                android:endY="56">
-                <item android:offset="0.0" android:color="#FF38BDF8" />
-                <item android:offset="1.0" android:color="#FF3B82F6" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Center Podcast / Play Acoustic Pulse Dot -->
-    <path
-        android:pathData="M54,65m-2.8,0a2.8,2.8 0,1 1,5.6 0a2.8,2.8 0,1 1,-5.6 0"
-        android:fillColor="#FF38BDF8" />
+        android:strokeLineJoin="round" />
 </vector>

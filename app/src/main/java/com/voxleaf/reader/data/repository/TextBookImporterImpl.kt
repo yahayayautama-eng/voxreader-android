@@ -32,12 +32,14 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.max
+
+/** Carries the title somebody gave a text on its address, see savePastedText. */
+internal const val TITLE_PARAMETER = "title"
 
 class TextBookImporterImpl @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -212,8 +214,10 @@ class TextBookImporterImpl @Inject constructor(
             // Dispatch on the saved file's extension, not the picker's guess, so import and re-scan
             // always choose the same parser for the same book.
             val importedBook = parseByExtension(destinationFile, displayName) { progress ->
-                // Map OCR progress between 0.3 and 0.75
-                // Flow emission handled before persistBook
+                emit(ImportState.Importing(0.3f + 0.45f * progress, ImportStage.RECOGNIZING_TEXT))
+            }.let { book ->
+                val given = if (uri.isHierarchical) uri.getQueryParameter(TITLE_PARAMETER)?.take(200) else null
+                if (isText && !given.isNullOrBlank()) book.copy(title = given) else book
             }
 
             emit(ImportState.Importing(0.8f, ImportStage.SAVING))
@@ -255,6 +259,13 @@ class TextBookImporterImpl @Inject constructor(
             destination?.delete()
             throw exception
         } catch (_: Exception) {
+            destination?.delete()
+            emit(ImportState.Error(context.getString(R.string.import_error_generic)))
+        } catch (_: OutOfMemoryError) {
+            // Not an Exception: a file too big for this phone used to close the app.
+            destination?.delete()
+            emit(ImportState.Error(context.getString(R.string.import_error_too_big_for_phone)))
+        } catch (_: StackOverflowError) {
             destination?.delete()
             emit(ImportState.Error(context.getString(R.string.import_error_generic)))
         }
@@ -350,8 +361,7 @@ class TextBookImporterImpl @Inject constructor(
                 startAnchor = startAnchor,
                 endAnchor = endAnchor
             )
-            importedSection.content.split(Regex("(?<=[.!?])\\s+"))
-                .filter { it.isNotBlank() }
+            storedSentences(importedSection.content)
                 .forEachIndexed { sentenceIndex, sentence ->
                     chunks += TextChunkEntity(
                         id = UUID.randomUUID().toString(),
@@ -416,19 +426,6 @@ class TextBookImporterImpl @Inject constructor(
         }
     }
 
-    private fun readWithEncodingFallback(file: File): Pair<String, Charset> {
-        val bytes = file.readBytes()
-        if (bytes.isEmpty()) return "" to StandardCharsets.UTF_8
-        if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
-            return String(bytes, 3, bytes.size - 3, StandardCharsets.UTF_8).replace("\r\n", "\n") to StandardCharsets.UTF_8
-        }
-        return try {
-            StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString().replace("\r\n", "\n") to StandardCharsets.UTF_8
-        } catch (_: Exception) {
-            String(bytes, Charset.forName("ISO-8859-1")).replace("\r\n", "\n") to Charset.forName("ISO-8859-1")
-        }
-    }
-
     private fun extractTitle(content: String, filename: String): String {
         return content.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
             ?.takeIf { it.length < 100 }
@@ -437,7 +434,8 @@ class TextBookImporterImpl @Inject constructor(
     }
 
     private fun parseText(file: File, filename: String): ImportedBook {
-        val content = readWithEncodingFallback(file).first
+        val content = decodeText(file.readBytes())
+        if (looksBinary(content)) throw IllegalArgumentException("Not a text file.")
         if (content.isBlank()) throw IllegalArgumentException("Text file contains no readable content.")
         val sections = ChapterDetector.split(content, detectorLabels)?.map { ImportedSection(it.title, it.content) }
             // Scene break fallback: split on ***, ---, etc. before falling back to paragraph grouping
@@ -457,6 +455,7 @@ class TextBookImporterImpl @Inject constructor(
     /** Roughly a chapter's worth of reading per group, so a plain .txt still gets navigable parts. */
     private fun groupParagraphs(content: String, targetChars: Int = 3000): List<String> {
         val paragraphs = content.split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.isNotBlank() }
+            .flatMap { stretches(it, targetChars) }
         if (paragraphs.isEmpty()) return listOf(content.trim())
         val groups = mutableListOf<String>()
         val current = StringBuilder()
@@ -470,6 +469,23 @@ class TextBookImporterImpl @Inject constructor(
         }
         if (current.isNotEmpty()) groups += current.toString().trim()
         return groups
+    }
+
+    /** A file without blank lines is one paragraph, and as one part it is slow to open and has no places to go to. */
+    private fun stretches(paragraph: String, targetChars: Int): List<String> {
+        if (paragraph.length <= targetChars * 2) return listOf(paragraph)
+        val parts = mutableListOf<String>()
+        val current = StringBuilder()
+        // The line breaks stay, for verse and lists.
+        paragraph.split(Regex("(?<=[.!?。！？][”’\")]?\\s)|(?<=\\n)")).forEach { piece ->
+            if (current.length >= targetChars) {
+                parts += current.toString().trim()
+                current.clear()
+            }
+            current.append(piece)
+        }
+        if (current.isNotBlank()) parts += current.toString().trim()
+        return parts
     }
 
     private fun parseEpub(file: File, filename: String): ImportedBook {
@@ -514,7 +530,7 @@ class TextBookImporterImpl @Inject constructor(
     private suspend fun parseByExtension(
         file: File,
         displayName: String,
-        onProgress: ((Float) -> Unit)? = null
+        onProgress: (suspend (Float) -> Unit)? = null
     ): ImportedBook {
         // Dispatch on the stored file's own extension — it was chosen from the MIME type when the
         // picker gave a name without one — while titles still fall back to the name the user saw.
@@ -617,7 +633,7 @@ class TextBookImporterImpl @Inject constructor(
     private suspend fun parsePdf(
         file: File,
         filename: String,
-        onProgress: ((Float) -> Unit)? = null
+        onProgress: (suspend (Float) -> Unit)? = null
     ): ImportedBook {
         val pdf = PdfBookParser.parse(context, file, ocrScanner, onProgress)
         // Strip running headers/footers before joining pages
@@ -629,8 +645,11 @@ class TextBookImporterImpl @Inject constructor(
         // Font size before words: an authored outline is still the best answer, but where there is
         // none, the type sizes the document was set in say where headings are far more reliably than
         // matching heading-shaped strings — which is what promoted running headers to chapters.
-        val structured = PdfBookParser.sectionsFromOutline(cleanedPages, pdf.outline)
-            ?: PdfBookParser.sectionsFromFontSize(pdf.lines)
+        val structured = PdfBookParser.sectionsFromOutline(cleanedPages, pdf.outline, detectorLabels.opening)
+            ?: PdfBookParser.sectionsFromFontSize(
+                PdfBookParser.stripRunningLines(pdf.lines, pdf.pages, cleanedPages),
+                detectorLabels.opening
+            )
             ?: ChapterDetector.split(fullText, detectorLabels)
             ?: ChapterDetector.splitBySceneBreaks(fullText, detectorLabels)
         val grouped = structured?.map { ImportedSection(it.title, it.content) }
@@ -838,7 +857,7 @@ class TextBookImporterImpl @Inject constructor(
     }
 
     private fun splitSentences(content: String): List<String> =
-        content.split(Regex("(?<=[.!?])\\s+")).map(String::trim).filter(String::isNotBlank)
+        storedSentences(content).map(String::trim)
 
     private fun sectionAnchor(content: String, fromStart: Boolean): String {
         val normalized = normalizeAnchorText(content)

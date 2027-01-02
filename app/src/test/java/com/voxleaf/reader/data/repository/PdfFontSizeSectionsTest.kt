@@ -54,6 +54,15 @@ class PdfFontSizeSectionsTest {
     }
 
     @Test
+    fun `a heading on two lines is one heading and the pages before it are kept`() {
+        val lines = listOf(body("A preface of some length."), heading("Chapter One"), heading("The Ferryman")) + paddedBody(12) +
+            heading("Chapter Two", 1) + paddedBody(12, 1)
+        val sections = PdfBookParser.sectionsFromFontSize(lines, "Opening")
+        assertEquals(listOf("Opening", "Chapter One The Ferryman", "Chapter Two"), sections?.map { it.title })
+        assertEquals("A preface of some length.", sections?.first()?.content)
+    }
+
+    @Test
     fun `uniformly set document yields no sections`() {
         assertNull(PdfBookParser.sectionsFromFontSize(paddedBody(40)))
     }

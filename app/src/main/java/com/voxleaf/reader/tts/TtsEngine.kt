@@ -8,7 +8,9 @@ data class EngineVoice(
     val id: String,
     val displayName: String,
     val locale: String,
-    val gender: String? = null
+    val gender: String? = null,
+    /** Part of the Pro unlock rather than the free set. */
+    val requiresPro: Boolean = false
 )
 
 /**
@@ -23,6 +25,12 @@ interface TtsEngine {
 
     /** Voices this engine can speak with; may hit the network the first time for an online engine. */
     suspend fun listVoices(): List<EngineVoice>
+
+    /** Does the slow one-time work ahead of the first sentence; [load] false only unpacks files. */
+    suspend fun prepare(voiceId: String, load: Boolean) = Unit
+
+    /** Deletes speech kept from earlier, since it holds the words of books that may be deleted. */
+    suspend fun forgetSpeech() = Unit
 
     /** Null return means this sentence failed to synthesize; the caller treats that as a soft error. */
     suspend fun synthesize(text: String, voiceId: String, speed: Float): File?

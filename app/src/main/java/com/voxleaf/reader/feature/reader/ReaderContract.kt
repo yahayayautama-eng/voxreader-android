@@ -6,6 +6,8 @@ import com.voxleaf.reader.domain.repository.Highlight
 import com.voxleaf.reader.tts.EngineId
 
 enum class ReaderTheme {
+    /** Whatever the rest of the app is showing. */
+    APP,
     LIGHT, DARK, SEPIA, NIGHT, OLED, IVORY
 }
 
@@ -18,13 +20,15 @@ data class ReaderUiState(
     val book: Book? = null,
     val currentChapterIndex: Int = 0,
     val currentChapter: Chapter? = null,
-    val readerTheme: ReaderTheme = ReaderTheme.NIGHT,
+    val readerTheme: ReaderTheme = ReaderTheme.APP,
     val readerFontFamily: ReaderFontFamily = ReaderFontFamily.SERIF,
     val lineSpacingMultiplier: Float = 1.75f,
     val fontSizeSp: Int = 18,
     val isTtsPlaying: Boolean = false,
     val isTtsPaused: Boolean = false,
     val isTtsPreparing: Boolean = false,
+    /** The whole book has been read, so there is nothing to skip forward to and Play starts over. */
+    val isFinished: Boolean = false,
     val isAudiobookConverting: Boolean = false,
     val currentSentenceIndex: Int = 0,
     val ttsRate: Float = 1.0f,
@@ -32,16 +36,26 @@ data class ReaderUiState(
     val ttsEngineId: EngineId = EngineId.OFFLINE,
     val availableVoices: List<com.voxleaf.reader.tts.EngineVoice> = emptyList(),
     val sleepTimerMinutes: Int? = null,
+    val tintSpokenSentence: Boolean = true,
     val textChunks: List<com.voxleaf.reader.domain.model.tts.TextChunk> = emptyList(),
     val bookmarkAddedMessage: String? = null,
     /** Highlights in the open chapter, keyed by sentence index for O(1) lookup while painting text. */
     val chapterHighlights: Map<Int, Highlight> = emptyMap(),
     /** Sentence the highlight sheet is open for; null when no passage is being marked. */
-    val markingSentenceIndex: Int? = null,
+    val marking: MarkedSentence? = null,
     /** Book failed to load entirely — blanks the reader in favor of a full-screen retry. */
     val errorMessage: String? = null,
     /** A single sentence failed to synthesize during playback — shown inline in the player, book stays visible. */
     val ttsErrorMessage: String? = null
+)
+
+/** Taken when the sheet opens, because the voice can turn to the next chapter while a note is written. */
+data class MarkedSentence(
+    val chapterIndex: Int,
+    val sentenceIndex: Int,
+    val chapterTitle: String,
+    val text: String,
+    val existing: Highlight?
 )
 
 sealed interface ReaderUiAction {
@@ -52,6 +66,7 @@ sealed interface ReaderUiAction {
     data class OnSeekToSentence(val sentenceIndex: Int) : ReaderUiAction
     data object OnSkipBack : ReaderUiAction
     data object OnSkipForward : ReaderUiAction
+    data class OnJumpTo(val chapterIndex: Int, val sentenceIndex: Int) : ReaderUiAction
     data class OnChangeChapter(val newIndex: Int) : ReaderUiAction
     data class OnChangeTheme(val theme: ReaderTheme) : ReaderUiAction
     data class OnChangeFontFamily(val fontFamily: ReaderFontFamily) : ReaderUiAction
@@ -60,7 +75,8 @@ sealed interface ReaderUiAction {
     data class OnSetTtsSpeed(val rate: Float) : ReaderUiAction
     data class OnSetTtsVoice(val voiceId: String) : ReaderUiAction
     data class OnSetTtsEngine(val engineId: EngineId) : ReaderUiAction
-    data class OnAddBookmark(val note: String) : ReaderUiAction
+    /** The place is the one on the page when the note was begun: the voice goes on while it is written. */
+    data class OnAddBookmark(val note: String, val chapterIndex: Int, val sentenceIndex: Int) : ReaderUiAction
     /** Long-press on a sentence: opens the marker sheet for it. */
     data class OnStartMarking(val sentenceIndex: Int) : ReaderUiAction
     data object OnDismissMarking : ReaderUiAction
