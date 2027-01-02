@@ -28,8 +28,10 @@ jobs:
           sha256sum */*.onnx
           lscpu | grep -i "model name\|^CPU(s)"
           python3 scripts/half-voice.py kokoro-en-v0_19/model.onnx half.onnx
-          python3 scripts/mix-voice.py kokoro-en-v0_19/model.onnx mix.onnx | tail -1; ls -la *.onnx
-          for model in kokoro-int8-en-v0_19/model.int8.onnx half.onnx mix.onnx; do
-            for threads in 1 4; do python3 scripts/voice-profile.py $model $threads kokoro-en-v0_19/voices.bin; done
-            for threads in 1 2 3 4; do python3 scripts/voice-speed.py kokoro-en-v0_19 $model $threads | tail -1; done
+          strings -a $(python3 -c "import sherpa_onnx, os; print(os.path.dirname(sherpa_onnx.__file__))")/lib/libonnxruntime.so | grep -xE "1\.[0-9]+\.[0-9]+" | sort -u
+          for version in 1.27.0 1.28.0 1.29.0 1.32.0; do
+            python3 -m pip -q install onnxruntime==$version || continue
+            for model in kokoro-int8-en-v0_19/model.int8.onnx half.onnx; do
+              for threads in 2 4; do python3 scripts/voice-profile.py $model $threads kokoro-en-v0_19/voices.bin; done
+            done
           done
