@@ -3,6 +3,7 @@ name: PC look build
 on:
   push:
     branches: [pc-look]
+    paths-ignore: [scripts/phone-engine/**, scripts/voice-*.py, .github/workflows/phone-engine.yml, .github/workflows/voice-speed.yml]
 
 permissions:
   contents: read
