@@ -1,13 +1,29 @@
 // Speaks lines with the phone build of the voice engine: how fast, and whether any comes out as noise or cut short.
 // Usage: speak <voice folder> <model> <threads> <lines>
+#define _GNU_SOURCE
+#include <dlfcn.h>
 #include <math.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <ucontext.h>
+#include <unistd.h>
+#include <unwind.h>
 #include "sherpa-onnx/c-api/c-api.h"
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
+// Says where the engine stopped, if it does.
+static void where(uintptr_t at) { Dl_info d; if (dladdr((void *)at, &d)) printf("  at %s+0x%lx %s\n", d.dli_fname, (long)(at - (uintptr_t)d.dli_fbase), d.dli_sname ? d.dli_sname : ""); }
+static _Unwind_Reason_Code step(struct _Unwind_Context *c, void *left) { where(_Unwind_GetIP(c)); return --*(int *)left ? _URC_NO_REASON : _URC_END_OF_STACK; }
+static void stopped(int sig, siginfo_t *i, void *u) {
+  ucontext_t *c = u; unsigned code = 0; if (sig == SIGILL) code = *(unsigned *)c->uc_mcontext.pc;
+  printf("STOPPED by signal %d at address %p, instruction %08x\n", sig, i->si_addr, code);
+  where(c->uc_mcontext.pc); where(c->uc_mcontext.regs[30]); int left = 24; _Unwind_Backtrace(step, &left); fflush(stdout); _exit(3);
+}
 int main(int n, char **a) {
+  setvbuf(stdout, 0, _IOLBF, 0);
+  struct sigaction act = {.sa_sigaction = stopped, .sa_flags = SA_SIGINFO}; sigaction(SIGSEGV, &act, 0); sigaction(SIGILL, &act, 0); sigaction(SIGBUS, &act, 0);
   const char *who[] = {"The ferryman", "Nobody in the village", "An old friend of my mother's", "She", "The captain, who had not slept,"};
   const char *did[] = {"walked across the ice with a lantern", "asked what the noise had been", "said nothing", "counted the money twice and put it back in the drawer", "waited"};
   const char *when[] = {"before the sun was up.", "in 1947!", "for a long time after that, though it was late and the others had gone home.", "again?", "until three."};

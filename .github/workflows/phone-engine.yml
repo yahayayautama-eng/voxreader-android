@@ -26,7 +26,7 @@ jobs:
           unzip -p app/libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar jni/arm64-v8a/libonnxruntime.so > pack/new/libonnxruntime.so
           mkdir -p include/sherpa-onnx/c-api
           curl -fsSL --retry 5 -o include/sherpa-onnx/c-api/c-api.h https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.13.5/sherpa-onnx/c-api/c-api.h
-          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang -O2 -Iinclude scripts/phone-engine/speak.c -Lpack/old -lsherpa-onnx-c-api -lm -Wl,--allow-shlib-undefined -o pack/speak
+          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang -O2 -Iinclude scripts/phone-engine/speak.c -Lpack/old -lsherpa-onnx-c-api -lm -ldl -Wl,--allow-shlib-undefined -o pack/speak
           IMG="system-images;android-28;default;arm64-v8a"
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "$IMG" > /dev/null || true
           sys=$(find $ANDROID_HOME/system-images/android-28 -name system.img); ls -la $sys; file $sys; fdisk -l $sys || true
@@ -59,14 +59,14 @@ jobs:
           V=/data/kokoro-int8-en-v0_19
           lscpu | grep -i "model name\|^CPU(s)"
           if [ ${{ matrix.part }} = speed ]; then
-            for which in old new; do for t in 1 2 4; do echo "$which: $(sudo chroot $R /usr/bin/env true 2>/dev/null; sudo env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx $t 10 2>&1 | tail -3)"; done; done
+            for which in old new; do for t in 1 2 4; do echo "$which: $(sudo chroot $R /usr/bin/env true 2>/dev/null; sudo env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx $t 10 2>&1 | tail -28)"; done; done
             sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx 4 250 2>&1 | tail -12
           else
             sudo apt-get -qq update && sudo apt-get -qq install -y qemu-user-static > /dev/null; qemu-aarch64-static --version | head -1
             sudo cp $(command -v qemu-aarch64-static) $R/data/qemu
             for cpu in cortex-a53 cortex-a76 cortex-a710 max; do
               for which in old new; do
-              echo "$cpu $which: $(sudo env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/qemu -cpu $cpu /data/speak $V $V/model.int8.onnx 4 2 2>&1 | tail -3; echo "exit ${PIPESTATUS[0]}")"
+              echo "$cpu $which: $(sudo env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/qemu -cpu $cpu /data/speak $V $V/model.int8.onnx 4 2 2>&1 | tail -28; echo "exit ${PIPESTATUS[0]}")"
               done
             done
           fi
