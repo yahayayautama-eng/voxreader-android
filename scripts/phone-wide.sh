@@ -87,10 +87,13 @@ grep -qE "FATAL EXCEPTION|ANR in $APP" phone/logcat.txt && fail "the app crashed
 echo "--- large text, both themes"
 adb shell settings put system font_scale 1.6; adb shell cmd uimode night yes; sleep 3
 adb shell am force-stop "$APP"; adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" >/dev/null; sleep 8
-shot w4-large-dark-library; tap "Six Parts"; shot w5-large-dark-details; tap "Resume · Ch 4"; sleep 8; shot w6-large-dark-reader
+shot w4-large-dark-library; tap "Six Parts"; shot w5-large-dark-details; tap "Resume · Ch 4"
+# At once: the rest of this short book is read within seconds.
+resumed=no; wait_for PLAYING 90 && resumed=yes
+shot w6-large-dark-reader
 adb shell cmd uimode night no; sleep 4; shot w7-large-light-reader
 echo "--- going on where it stopped"
-from=$(now); until [ "$(player)" = PLAYING ]; do [ $(($(now) - from)) -gt 90000 ] && { fail "Resume does not start"; break; }; done
+[ $resumed = yes ] || fail "Resume does not start"
 echo "place after resuming: $(place)"
 adb shell settings put system font_scale 1.0; adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 2
 shot w8-library-while-reading

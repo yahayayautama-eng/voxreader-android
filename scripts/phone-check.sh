@@ -25,7 +25,7 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 if adb shell cat /sdcard/ui.xml | grep -q "$SAY"; then echo "all the text arrived"; else echo "TEXT LOST"; touch phone/missing; fi
 tap "Add to library"; sleep 8; shot 7-book
 tap "Start listening"
-# An emulator translates the voice engine's phone code, so the first sentence takes far longer here
+# An emulated phone has a few shared server cores, so the first sentence can take far longer here
 # than on a phone. Wait for real playback, then keep a copy of what was spoken.
 FROM=$SECONDS
 until adb shell dumpsys media_session | grep -q "state=PLAYING(3)"; do

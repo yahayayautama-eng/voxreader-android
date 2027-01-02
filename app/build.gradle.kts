@@ -29,8 +29,11 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     ndk {
-      // x86_64 only for the emulated phone in CI, which would have to translate ARM code.
-      abiFilters += (project.findProperty("testAbi") as String?) ?: "arm64-v8a"
+      // x86_64 for the emulated phone in CI, and in the store bundle for Intel Chromebooks: they would have to
+      // translate ARM code, and the voice engine stops there. A phone downloads only its own form.
+      val forStore = gradle.startParameter.taskNames.any { "bundle" in it.lowercase() }
+      abiFilters += (project.findProperty("testAbi") as String?)?.let(::listOf)
+        ?: if (forStore) listOf("arm64-v8a", "x86_64") else listOf("arm64-v8a")
     }
   }
 
