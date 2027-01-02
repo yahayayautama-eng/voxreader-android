@@ -60,6 +60,8 @@ adb logcat -d > phone/logcat.txt
 echo "--- app log"
 PID=$(adb shell pidof "$APP" | tr -d '\r')
 grep -E "FATAL EXCEPTION|E AndroidRuntime|UnsatisfiedLink|SherpaTts|Synthesis" phone/logcat.txt | tail -60
+# A fault in the voice engine itself ends the app without an exception: the phone then writes where it stopped.
+grep -E " F libc| F DEBUG|Fatal signal|has died|lmkd|ANR in" phone/logcat.txt | cut -c1-220 | head -60
 echo "running as: ${PID:-NOT RUNNING}"
-if [ -z "$PID" ] || grep -q "FATAL EXCEPTION" phone/logcat.txt; then echo "The app crashed"; exit 1; fi
+if [ -z "$PID" ] || grep -q "FATAL EXCEPTION\|Fatal signal" phone/logcat.txt; then echo "The app crashed"; exit 1; fi
 if [ -e phone/missing ]; then echo "A button was missing"; exit 1; fi
