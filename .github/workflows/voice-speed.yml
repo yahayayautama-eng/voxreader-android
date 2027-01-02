@@ -28,10 +28,10 @@ jobs:
           sha256sum */*.onnx
           lscpu | grep -i "model name\|^CPU(s)"
           python3 scripts/half-voice.py kokoro-en-v0_19/model.onnx half.onnx
-          for version in 1.13.8 2.0.4; do
-            python3 -m pip -q install sherpa-onnx==$version sherpa-onnx-core==$version
-            strings -a $(python3 -c "import sherpa_onnx, os; print(os.path.dirname(sherpa_onnx.__file__))")/lib/libonnxruntime.so | grep -xE "1\.[0-9]+\.[0-9]+" | sort -u
-            for model in kokoro-int8-en-v0_19/model.int8.onnx half.onnx; do
-              for threads in 1 2 4; do echo "sherpa $version $(python3 scripts/voice-speed.py kokoro-en-v0_19 $model $threads | tail -1)"; done
-            done
+          python3 -m pip -q install sherpa-onnx==1.13.8 sherpa-onnx-core==1.13.8 onnxruntime==1.32.0
+          lib=$(python3 -c "import sherpa_onnx, os; print(os.path.dirname(sherpa_onnx.__file__))")/lib
+          cp $(python3 -c "import onnxruntime, os; print(os.path.dirname(onnxruntime.__file__))")/capi/libonnxruntime.so.1.32.0 $lib/libonnxruntime.so
+          for f in $(grep -l VERS_1.28.2 $lib/*.so); do python3 scripts/use-onnxruntime.py $f 1.32.0; done
+          for model in kokoro-int8-en-v0_19/model.int8.onnx half.onnx; do
+            for threads in 1 2 4; do echo "with 1.32 $(python3 scripts/voice-speed.py kokoro-en-v0_19 $model $threads 2>&1 | tail -1)"; done
           done
