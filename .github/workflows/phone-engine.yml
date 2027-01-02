@@ -27,6 +27,12 @@ jobs:
           mkdir -p include/sherpa-onnx/c-api
           curl -fsSL --retry 5 -o include/sherpa-onnx/c-api/c-api.h https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.13.5/sherpa-onnx/c-api/c-api.h
           $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang -O2 -Iinclude scripts/phone-engine/speak.c -Lpack/old -lsherpa-onnx-c-api -lm -ldl -Wl,--allow-shlib-undefined -o pack/speak
+          unzip -p app/libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar jni/arm64-v8a/libsherpa-onnx-jni.so > pack/new/libsherpa-onnx-jni.so
+          unzip -p app/libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar classes.jar > engine.jar
+          curl -fsSL --retry 8 --retry-all-errors -o kotlin.jar https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.jar
+          android=$(ls -d $ANDROID_HOME/platforms/android-3[0-9] | tail -1)/android.jar
+          mkdir -p classes; javac -source 11 -target 11 -cp engine.jar:kotlin.jar:$android -d classes scripts/phone-engine/Speak.java
+          $(ls $ANDROID_HOME/build-tools/*/d8 | tail -1) --min-api 26 --lib $android --output pack/speak.jar classes/Speak.class engine.jar kotlin.jar
           IMG="system-images;android-28;default;arm64-v8a"
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "$IMG" > /dev/null || true
           sys=$(find $ANDROID_HOME/system-images/android-28 -name system.img); ls -la $sys; file $sys; fdisk -l $sys || true
@@ -34,6 +40,8 @@ jobs:
           ls mnt; root=mnt; [ -d mnt/system/lib64 ] && root=mnt/system
           mkdir -p pack/root/system/bin; sudo cp -rL $root/lib64 pack/root/system/ 2>/dev/null || true
           sudo cp -L $root/bin/linker64 pack/root/system/bin/; sudo cp -rL $root/usr pack/root/system/
+          sudo cp -L $root/bin/dalvikvm64 pack/root/system/bin/; sudo cp -rL $root/framework pack/root/system/; sudo rm -rf pack/root/system/framework/arm
+          grep -o "BOOTCLASSPATH .*" mnt/init.environ.rc | head -1 | cut -d" " -f2 > pack/boot
           sudo chown -R $USER pack; rm -rf pack/root/system/lib64/{hw,egl}; chmod -R u+rwX pack; du -sh pack; tar -czf pack.tgz pack
       - uses: actions/upload-artifact@v4
         with: { name: pack, path: pack.tgz, retention-days: 3 }
@@ -54,19 +62,20 @@ jobs:
         run: |
           tar -xzf pack.tgz
           curl -fsSL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2 | tar -xj
-          R=$PWD/pack/root; mkdir -p $R/{proc,sys,dev,data}; cp -r pack/new pack/old pack/speak kokoro-int8-en-v0_19 $R/data/; chmod +x $R/data/speak $R/system/bin/linker64
+          R=$PWD/pack/root; mkdir -p $R/{proc,sys,dev,data}; cp -r pack/new pack/old pack/speak pack/speak.jar kokoro-int8-en-v0_19 $R/data/; chmod +x $R/data/speak $R/system/bin/linker64 $R/system/bin/dalvikvm64; mkdir -p $R/data/dalvik-cache/arm64
           for d in proc sys dev; do sudo mount --bind /$d $R/$d; done
           V=/data/kokoro-int8-en-v0_19
           lscpu | grep -i "model name\|^CPU(s)"
           if [ ${{ matrix.part }} = speed ]; then
+            sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data BOOTCLASSPATH="$(cat pack/boot)" $(command -v chroot) $R /system/bin/dalvikvm64 -Djava.library.path=/data/new -cp /data/speak.jar Speak $V 2>&1 | tail -30
             for which in old new; do for t in 1 2 4; do echo "$which: $(sudo chroot $R /usr/bin/env true 2>/dev/null; sudo env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx $t 10 2>&1 | tail -28)"; done; done
             sudo env -i LD_LIBRARY_PATH=/data/new ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/speak $V $V/model.int8.onnx 4 250 2>&1 | tail -12
           else
             sudo apt-get -qq update && sudo apt-get -qq install -y qemu-user-static > /dev/null; qemu-aarch64-static --version | head -1
             sudo cp $(command -v qemu-aarch64-static) $R/data/qemu
-            for cpu in cortex-a53 cortex-a76 cortex-a710 max; do
-              for which in old new; do
-              echo "$cpu $which: $(sudo env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/qemu -cpu $cpu /data/speak $V $V/model.int8.onnx 4 2 2>&1 | tail -28; echo "exit ${PIPESTATUS[0]}")"
+            for cpu in cortex-a53 cortex-a76 cortex-a710; do
+              for which in new; do
+              echo "$cpu $which: $(sudo timeout 400 env -i LD_LIBRARY_PATH=/data/$which ANDROID_ROOT=/system ANDROID_DATA=/data $(command -v chroot) $R /data/qemu -cpu $cpu /data/speak $V $V/model.int8.onnx 4 1 2>&1 | tail -28; echo "exit ${PIPESTATUS[0]}")"
               done
             done
           fi
