@@ -15,7 +15,9 @@ import zipfile
 parts = {
     'The river': 'The river froze in a single night. The ferryman walked across it with his lantern. He did not look back. Nobody saw him go. By noon there were footprints everywhere. No one could say which were his.',
     'The harbour': 'There was a boat waiting in the harbour. Nobody had seen the captain since the storm. The crew sat on the stones and talked about the price of rope. A gull stole some bread. Then the wind turned. They all stood up at once.',
-    'The garden': 'The garden had not been touched for years. Roses had climbed over the wall and down the other side. A marmalade cat slept on the sundial. It opened one eye at the gate. It closed it again. The afternoon went on without them.'}
+    'The garden': 'The garden had not been touched for years. Roses had climbed over the wall and down the other side. A marmalade cat slept on the sundial. It opened one eye at the gate. It closed it again. The afternoon went on without them. '
+        # Long enough that the book is not over while the next search is typed.
+        'Somebody had left a chair under the pear tree. The cushion was still dry. A kettle stood on the step with its lid beside it. Nobody came out to fetch it. The gate moved a little in the wind. It had been painted green once. Beyond it the lane went down to the water. Two children were counting boats there. They had got as far as nine. One of them wanted to start again.'}
 with zipfile.ZipFile('phone/files/walk.epub', 'w', zipfile.ZIP_DEFLATED) as f:
     f.writestr('META-INF/container.xml', '<container><rootfiles><rootfile full-path="b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
     f.writestr('b.opf', '<package><metadata><dc:title>Three Places</dc:title></metadata><manifest>' + ''.join(f'<item id="c{i}" href="c{i}.xhtml"/>' for i in range(3)) + '</manifest><spine>' + ''.join(f'<itemref idref="c{i}"/>' for i in range(3)) + '</spine></package>')
@@ -92,6 +94,7 @@ shown "Backup saved" || fail "the app does not say the backup was saved"
 adb shell ls -la /sdcard/Download/ | grep backup || fail "no backup file"
 adb shell pm clear "$APP" >/dev/null; adb shell pm grant "$APP" android.permission.POST_NOTIFICATIONS
 start_app 15
+echo "opened after being emptied"
 [ "$(sql 'select count(*) from books')" = 0 ] || fail "the phone was not emptied"
 tap "Settings"; find_tap "Restore"; sleep 3; shot r10-pick-backup
 tap "vox-reader-backup.json"; sleep 2; shot r11-confirm; tap "Restore"; sleep 6; shot r12-restored

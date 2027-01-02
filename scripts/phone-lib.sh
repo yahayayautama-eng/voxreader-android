@@ -74,5 +74,10 @@ wait_for() { # player state, seconds
   until [ "$(player)" = "$1" ]; do [ $(($(now) - from)) -gt $(($2 * 1000)) ] && return 1; done
   return 0
 }
-start_app() { adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" >/dev/null; sleep "${1:-8}"; }
-sql() { adb shell "run-as $APP sqlite3 databases/voxleaf_db \"$1\"" 2>&1 | tr -d '\r'; }
+start_app() {
+  timeout 90 adb shell am start -W -n "$APP/com.voxleaf.reader.MainActivity" >/dev/null || {
+    fail "the app did not open in 90 s"; adb shell dumpsys activity activities 2>/dev/null | grep -i "resumed\|$APP" | head -8
+    adb logcat -d | grep -i " E \|ANR\|$APP" | tail -40; }
+  sleep "${1:-8}"
+}
+sql() { timeout 60 adb shell "run-as $APP sqlite3 databases/voxleaf_db \"$1\"" 2>&1 | tr -d '\r'; }
