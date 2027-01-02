@@ -4,7 +4,7 @@ name: voice speed
 # the numbers compare one form of the voice with another, they do not promise a speed on any phone.
 on:
   push:
-    paths: [scripts/voice-speed.py, scripts/half-voice.py, .github/workflows/voice-speed.yml]
+    paths: [scripts/voice-speed.py, scripts/half-voice.py, scripts/voice-profile.py, scripts/mix-voice.py, .github/workflows/voice-speed.yml]
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python3 -m pip -q install sherpa-onnx==1.13.8 onnx numpy
+      - run: python3 -m pip -q install sherpa-onnx==1.13.8 onnx onnxruntime numpy
       - name: Compare
         run: |
           for name in kokoro-int8-en-v0_19 kokoro-en-v0_19; do
@@ -28,6 +28,8 @@ jobs:
           sha256sum */*.onnx
           lscpu | grep -i "model name\|^CPU(s)"
           python3 scripts/half-voice.py kokoro-en-v0_19/model.onnx half.onnx
-          for model in kokoro-int8-en-v0_19/model.int8.onnx kokoro-en-v0_19/model.onnx half.onnx; do
+          python3 scripts/mix-voice.py kokoro-en-v0_19/model.onnx mix.onnx | tail -1; ls -la *.onnx
+          for model in kokoro-int8-en-v0_19/model.int8.onnx half.onnx mix.onnx; do
+            for threads in 1 4; do python3 scripts/voice-profile.py $model $threads kokoro-en-v0_19/voices.bin; done
             for threads in 1 2 3 4; do python3 scripts/voice-speed.py kokoro-en-v0_19 $model $threads | tail -1; done
           done
