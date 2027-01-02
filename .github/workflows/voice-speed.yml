@@ -1,0 +1,33 @@
+name: voice speed
+
+# How fast the voice is made on an ARM processor, the kind phones have. A server's cores are not a phone's:
+# the numbers compare one form of the voice with another, they do not promise a speed on any phone.
+on:
+  push:
+    paths: [scripts/voice-speed.py, scripts/half-voice.py, .github/workflows/voice-speed.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip -q install sherpa-onnx==1.13.8 onnx numpy
+      - name: Compare
+        run: |
+          for name in kokoro-int8-en-v0_19 kokoro-en-v0_19; do
+            curl -fsSL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$name.tar.bz2 | tar -xj
+          done
+          sha256sum */*.onnx
+          lscpu | grep -i "model name\|^CPU(s)"
+          python3 scripts/half-voice.py kokoro-en-v0_19/model.onnx half.onnx
+          for model in kokoro-int8-en-v0_19/model.int8.onnx kokoro-en-v0_19/model.onnx half.onnx; do
+            for threads in 1 2 3 4; do python3 scripts/voice-speed.py kokoro-en-v0_19 $model $threads | tail -1; done
+          done
