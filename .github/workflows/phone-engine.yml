@@ -33,8 +33,8 @@ jobs:
           mkdir -p mnt; sudo mount -o ro,loop $sys mnt || { dev=$(sudo losetup -Pf --show $sys); ls $dev*; for p in $dev*p*; do sudo mount -o ro $p mnt && [ -n "$(ls mnt | grep -w "system\|lib64")" ] && break; sudo umount mnt || true; done; }
           ls mnt; root=mnt; [ -d mnt/system/lib64 ] && root=mnt/system
           mkdir -p pack/root/system/bin; sudo cp -rL $root/lib64 pack/root/system/ 2>/dev/null || true
-          sudo cp -L $root/bin/linker64 pack/root/system/bin/; sudo cp -rL $root/etc pack/root/system/ 2>/dev/null || true
-          sudo chown -R $USER pack; rm -rf pack/root/system/lib64/{hw,egl}; du -sh pack; tar -czf pack.tgz pack
+          sudo cp -L $root/bin/linker64 pack/root/system/bin/
+          sudo chown -R $USER pack; rm -rf pack/root/system/lib64/{hw,egl}; chmod -R u+rwX pack; du -sh pack; tar -czf pack.tgz pack
       - uses: actions/upload-artifact@v4
         with: { name: pack, path: pack.tgz, retention-days: 3 }
 
