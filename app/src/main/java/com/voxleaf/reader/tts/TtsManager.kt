@@ -90,7 +90,9 @@ internal fun previousPlayableChapter(
 data class VoiceTimings(
     val firstSoundMs: Long? = null,
     /** Seconds of speech made per second of work; below 1 the voice cannot keep up. */
-    val speedFactor: Float? = null
+    val speedFactor: Float? = null,
+    /** The longest silence between two pieces since the book was started. */
+    val longestWaitMs: Long? = null
 )
 
 data class TtsState(
@@ -157,7 +159,11 @@ class TtsManager @Inject constructor(
     private var bufferingError: String? = null
     private var hasFailedPiece = false
     private var hasSpoken = false
+    /** The voice ran out of speech and is gathering some before it goes on. */
+    private var ranDry = false
     private var requestedAtMs: Long? = null
+    /** When the last piece ended, while the next is meant to follow by itself. */
+    private var endedAtMs: Long? = null
     private var sleepTimerJob: Job? = null
     private var previewJob: Job? = null
     private var previewPlayer: MediaPlayer? = null
@@ -294,7 +300,10 @@ class TtsManager @Inject constructor(
         nextPieceToBuffer = 0
         nextPieceToPlay = 0
         hasSpoken = false
+        ranDry = false
+        endedAtMs = null
         requestedAtMs = SystemClock.elapsedRealtime().takeIf { !paused && !continues }
+        if (!continues) _timings.update { it.copy(longestWaitMs = null) }
         _state.update {
             it.copy(
                 isSpeaking = false,
@@ -329,6 +338,7 @@ class TtsManager @Inject constructor(
         // Between two sentences the next player exists but has not started; it checks isPaused first.
         player?.takeIf { playerPrepared && it.isPlaying }?.pause()
         requestedAtMs = null
+        endedAtMs = null
         _state.update { it.copy(isSpeaking = false, isPaused = true, isPreparing = false) }
     }
 
@@ -713,7 +723,18 @@ class TtsManager @Inject constructor(
                 if (player == null) playNextPiece(generation)
                 if (giveUp) return@launch
             }
+            if (generation == playbackGeneration) prepareNextChapter()
         }
+    }
+
+    /** Makes the opening of the next chapter while this one is still read. The engine keeps it until it is asked again. */
+    private suspend fun prepareNextChapter() {
+        val engine = activeEngine()
+        if (engine.requiresNetwork) return
+        val (_, sentences) = nextPlayableChapter(chapterQueue, chapterQueueIndex) ?: return
+        TtsTextParser.pieces(sentences.take(PIECES_AFTER_RUNNING_DRY)).map { it.second }
+            .filter(TtsTextParser::isSpeakable).take(PIECES_AFTER_RUNNING_DRY)
+            .forEach { synthesize(engine, it, _state.value.selectedVoicePath)?.delete() }
     }
 
     private suspend fun synthesize(engine: TtsEngine, text: String, voiceId: String): java.io.File? {
@@ -743,11 +764,17 @@ class TtsManager @Inject constructor(
             nextPieceToPlay += 1
         }
         val error = bufferingError
+        // A phone that makes speech more slowly than it is read would otherwise stop after every sentence. It
+        // gathers a few instead and then reads them in one go, making more meanwhile.
+        if (ranDry && error == null && bufferedAudio.size < PIECES_AFTER_RUNNING_DRY && nextPieceToBuffer < pieces.size) return
         val audioFile = bufferedAudio.remove(nextPieceToPlay)
         when {
             audioFile != null -> startPlayback(generation, nextPieceToPlay, audioFile)
             error != null -> showPlaybackError(error)
-            nextPieceToPlay < pieces.size -> _state.update { it.copy(isSpeaking = false, isPreparing = true) }
+            nextPieceToPlay < pieces.size -> {
+                ranDry = hasSpoken
+                _state.update { it.copy(isSpeaking = false, isPreparing = true) }
+            }
             !hasSpoken && hasFailedPiece -> showPlaybackError(context.getString(R.string.tts_error_offline_audio))
             !startNextQueuedChapter(generation) -> finishBook()
         }
@@ -778,6 +805,7 @@ class TtsManager @Inject constructor(
             audioFile.delete()
             return
         }
+        ranDry = false
         val sentence = pieces[index].first
         val nextPlayer = MediaPlayer()
         try {
@@ -794,6 +822,12 @@ class TtsManager @Inject constructor(
                 if (_state.value.isPaused) return@setOnPreparedListener
                 preparedPlayer.start()
                 hasSpoken = true
+                endedAtMs?.let { ended ->
+                    val silence = SystemClock.elapsedRealtime() - ended
+                    _timings.update { it.copy(longestWaitMs = maxOf(silence, it.longestWaitMs ?: 0)) }
+                    if (silence > NOTICEABLE_WAIT_MS) Log.i(TAG, "Silence of $silence ms between two pieces")
+                }
+                endedAtMs = null
                 requestedAtMs?.let { asked ->
                     val waited = SystemClock.elapsedRealtime() - asked
                     _timings.update { it.copy(firstSoundMs = waited) }
@@ -814,6 +848,7 @@ class TtsManager @Inject constructor(
                     currentAudioFile = null
                 }
                 if (generation == playbackGeneration) {
+                    endedAtMs = SystemClock.elapsedRealtime()
                     nextPieceToPlay = index + 1
                     playNextPiece(generation)
                 }
@@ -894,6 +929,10 @@ class TtsManager @Inject constructor(
         const val TARGET_BUFFERED_PIECES = 24
 
         const val BUFFER_CHECK_DELAY_MS = 50L
+
+        /** About ten seconds of speech. */
+        const val PIECES_AFTER_RUNNING_DRY = 3
+        const val NOTICEABLE_WAIT_MS = 250L
 
         /** Conversational narration pace, matching the Reader's own scrubber estimate. */
         const val WORDS_PER_MINUTE = NARRATION_WORDS_PER_MINUTE

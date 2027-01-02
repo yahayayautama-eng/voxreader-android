@@ -185,5 +185,6 @@ internal fun VoiceScreenContent(
 private fun VoiceTimings.describe(): String? {
     val start = firstSoundMs?.let { "%.1f s to the first sound".format(it / 1000f) }
     val speed = speedFactor?.let { "speech made %.1f times as fast as it plays".format(it) }
-    return listOfNotNull(start, speed).takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = "Test build: ")
+    val wait = longestWaitMs?.let { "longest wait between sentences %.1f s".format(it / 1000f) }
+    return listOfNotNull(start, speed, wait).takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = "Test build: ")
 }

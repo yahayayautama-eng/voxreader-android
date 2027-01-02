@@ -466,6 +466,41 @@ class TtsManagerTest {
         assertFalse(manager.state.value.isSpeaking || manager.state.value.isPreparing)
     }
 
+    /** The wait a reader met after each sentence, on a phone that made speech more slowly than it was read. */
+    @Test
+    fun `a slow voice gathers a few sentences instead of stopping after each one`() = runTest(dispatcher) {
+        playableAudio()
+        offline.takesMs = 300 // Each sentence is heard for 200.
+        val manager = manager()
+        manager.speakSentences((1..20).map { "Sentence number $it." })
+        var waits = 0
+        var waiting = true
+        repeat(400) {
+            listen(50)
+            val now = manager.state.value.isLoading()
+            if (now && !waiting) waits++
+            waiting = now
+        }
+        assertTrue(manager.state.value.isFinished)
+        assertEquals(20, offline.spoken.size)
+        assertTrue("stopped $waits times", waits in 1..5)
+        assertTrue(manager.timings.value.longestWaitMs!! > 0)
+    }
+
+    @Test
+    fun `a quick voice reads on without a stop, into the next chapter too`() = runTest(dispatcher) {
+        playableAudio()
+        offline.takesMs = 60
+        val manager = manager()
+        manager.speakChapters(listOf(chapter(0, "One. Two. Three. Four. Five."), chapter(1, "Six. Seven.")), startChapterIndex = 0)
+        var loading = 0
+        listen(300)
+        repeat(60) { listen(50); if (manager.state.value.isLoading()) loading++ }
+        assertTrue(manager.state.value.isFinished)
+        assertTrue("the opening of the next chapter was not ready", offline.spoken.indexOf("Six.") == 5 && offline.spoken.count { it == "Six." } == 2)
+        assertTrue("loading $loading times", loading <= 2)
+    }
+
     private fun chapter(index: Int, text: String) = TtsChapter(
         nowPlaying = NowPlaying("book", "Book", index, "Chapter " + (index + 1)),
         text = text
@@ -482,11 +517,13 @@ class TtsManagerTest {
         var synthesisCalls = 0
         val spoken = mutableListOf<String>()
         var failOn = emptySet<String>()
+        var takesMs = 0L
 
         override suspend fun listVoices(): List<EngineVoice> = voices
 
         override suspend fun synthesize(text: String, voiceId: String, speed: Float): File? {
             synthesisCalls++
+            kotlinx.coroutines.delay(takesMs)
             if (failSynthesis || text in failOn) return null
             spoken += text
             return File.createTempFile("fake-tts", ".wav").apply {

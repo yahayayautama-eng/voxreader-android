@@ -169,8 +169,8 @@ dependencies {
   // Bundled Chinese model (also reads Latin), used when the device language is Chinese.
   implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
   // sherpa-onnx publishes no Maven coordinate; the official artifact is the release-page AAR.
-  // The static-link build bundles ONNX Runtime, so this is the only native library needed.
-  implementation(files("libs/sherpa-onnx-static-link-onnxruntime-1.13.5.aar"))
+  // This one is packed by scripts/build-voice-engine.sh, with an ONNX Runtime that is quick on phones.
+  implementation(files("libs/sherpa-onnx-1.13.5-onnxruntime-1.32.0.aar"))
   // WebSocket client for the Edge TTS online voice engine.
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
   "ksp"(libs.hilt.compiler)

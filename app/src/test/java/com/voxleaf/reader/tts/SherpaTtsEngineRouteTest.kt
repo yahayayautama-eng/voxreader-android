@@ -5,6 +5,7 @@ import com.voxleaf.reader.tts.SherpaTtsEngine.Companion.kokoroVoiceId
 import com.voxleaf.reader.tts.SherpaTtsEngine.Companion.route
 import com.voxleaf.reader.tts.SherpaTtsEngine.Companion.spokenVoiceId
 import com.voxleaf.reader.tts.SherpaTtsEngine.Companion.voiceId
+import com.voxleaf.reader.tts.SherpaTtsEngine.Companion.voiceThreads
 import com.voxleaf.reader.tts.SherpaTtsEngine.Companion.windowsVoiceId
 import com.voxleaf.reader.tts.SherpaTtsEngine.Route
 import com.voxleaf.reader.tts.SherpaTtsEngine.VoiceModel.KOKORO
@@ -52,6 +53,16 @@ class SherpaTtsEngineRouteTest {
     fun `windows voices always speak with their own kokoro speaker`() {
         assertEquals(Route(KOKORO, 7), route("Chapter one.", windowsVoiceId(7), englishOnly = true))
         assertEquals(windowsVoiceId(7), spokenVoiceId("Chapter one.", windowsVoiceId(7), englishOnly = true))
+    }
+
+    @Test
+    fun `the voice runs on the quick cores of a phone`() {
+        // Xiaomi 14T: one core at 3.35 GHz, three at 3.2, four small ones at 2.2.
+        assertEquals(4, voiceThreads(8, List(4) { 2_200_000 } + List(3) { 3_200_000 } + 3_350_000))
+        assertEquals(2, voiceThreads(8, List(6) { 2_000_000 } + List(2) { 2_400_000 }))
+        assertEquals(4, voiceThreads(8, List(8) { 1_800_000 }))
+        assertEquals(4, voiceThreads(8, emptyList()))
+        assertEquals(2, voiceThreads(2, listOf(2_000_000, 2_000_000)))
     }
 
     @Test

@@ -169,7 +169,7 @@ class SherpaTtsEngine @Inject constructor(
                         tokens = File(runtimeDir, TOKENS).absolutePath,
                         dataDir = File(runtimeDir, ESPEAK_DATA).absolutePath
                     ),
-                    numThreads = threads(),
+                    numThreads = threads,
                     provider = "cpu"
                 )
                 VoiceModel.KOKORO -> {
@@ -188,7 +188,7 @@ class SherpaTtsEngine @Inject constructor(
                                     .joinToString(",") { "$KOKORO_ASSETS/$it" }
                             }
                         ),
-                        numThreads = threads(),
+                        numThreads = threads,
                         provider = "cpu"
                     )
                 }
@@ -213,7 +213,13 @@ class SherpaTtsEngine @Inject constructor(
         }.getOrNull()?.also { loaded[model.ordinal] = it }
     }
 
-    private fun threads() = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+    private val threads: Int by lazy {
+        val cores = Runtime.getRuntime().availableProcessors()
+        val speeds = (0 until cores).mapNotNull { core ->
+            runCatching { File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq").readText().trim().toInt() }.getOrNull()
+        }
+        voiceThreads(cores, speeds).also { Log.i(TAG, "The voice uses $it of $cores cores, $speeds") }
+    }
 
     /**
      * Copies the Piper model and the shared espeak data out of assets on first run. Guarded by a
@@ -332,6 +338,16 @@ class SherpaTtsEngine @Inject constructor(
             else -> route(text, voiceId, englishOnly).let {
                 if (it.model == VoiceModel.KOKORO) kokoroVoiceId(it.speakerId) else voiceId(it.speakerId)
             }
+        }
+
+        /**
+         * One thread for each of the phone's quick cores, up to four. Work is shared out evenly, so a single thread
+         * that lands on a slow core keeps all the others waiting. [speeds] is empty where the phone doesn't say.
+         */
+        internal fun voiceThreads(cores: Int, speeds: List<Int>): Int {
+            val slowest = speeds.minOrNull()
+            val quick = if (speeds.size == cores && slowest != null) speeds.count { it > slowest * 1.1 } else 0
+            return (if (quick >= 2) quick else cores).coerceIn(1, 4)
         }
 
         /**
